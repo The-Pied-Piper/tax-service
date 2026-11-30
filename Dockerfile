@@ -32,10 +32,11 @@ RUN useradd --system --no-create-home --shell /usr/sbin/nologin app
 # anywhere else the file is never run, so this is the same image as before.
 # Pinned by digest (a tag can be moved); it runs inside every invocation and sees every request.
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1@sha256:46d6625e68cbbdd2efab4a20245977664513f13ffef47915b000d431adcea0b4 /lambda-adapter /opt/extensions/lambda-adapter
-# The app serves readiness under the spec's /tax/v1 prefix (and, for one more release, the old
-# /api/v1 too). The adapter's default path has no prefix, so wherever this image runs, a
-# deployment that sets this variable itself must use one of these paths.
-ENV AWS_LWA_READINESS_CHECK_PATH=/tax/v1/status/readyz
+# The app serves readiness under the spec's /tax/v1 prefix and, for one more release, the old
+# /api/v1 too. The default stays on /api/v1 until that old path is removed (the deploy checks
+# and tax-infra's readiness setting use it as well). The adapter's default path has no prefix,
+# so wherever this image runs, a deployment that sets this variable itself must use one of these paths.
+ENV AWS_LWA_READINESS_CHECK_PATH=/api/v1/status/readyz
 COPY openapi ./openapi
 COPY alembic.ini ./
 COPY migrations ./migrations
