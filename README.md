@@ -12,7 +12,7 @@ library. Spec-first, hexagonal architecture, Connexion 3 (ASGI). It was created 
 The API is live at `https://api.aftertaxlens.com`. This asks for the take-home pay on a $70,000 salary in Ontario for tax year 2025:
 
 ```sh
-curl -s -X POST https://api.aftertaxlens.com/api/v1/take-home-calculations:compute \
+curl -s -X POST https://api.aftertaxlens.com/tax/v1/take-home-calculations:compute \
   -H 'content-type: application/json' \
   -d '{"jurisdiction_code": "CA-ON", "year": 2025, "salary": "70000", "language_code": "en", "include_trace": false}'
 ```
@@ -31,14 +31,16 @@ The answer (the `unit` objects, which describe how to format each amount, are le
 }
 ```
 
-`GET /api/v1/jurisdictions` lists the supported jurisdictions and years. The figures follow the published forms; this is an independent estimation tool. The full contract is in [`openapi/openapi.yml`](openapi/openapi.yml).
+`GET /tax/v1/jurisdictions` lists the supported jurisdictions and years. The figures follow the published forms; this is an independent estimation tool. The full contract is in [`openapi/openapi.yml`](openapi/openapi.yml).
+
+Every service on the shared address is served at `/<service>/v1`, so the calculator is at `/tax/v1`. The old `/api/v1/...` path answers the same for one more release (`LEGACY_BASE_PATH` in `app/main.py`); the deploy checks below still use it, and move to `/tax/v1` when it is removed.
 
 ## Run
 
 Everything runs in Docker via `./dev.sh`; no local Python needed.
 
 ```sh
-./dev.sh up            # app on http://localhost:8080/api/v1/ui + postgres on :5432
+./dev.sh up            # app on http://localhost:8080/tax/v1/ui + postgres on :5432
 ./dev.sh docs          # open Swagger UI
 ./dev.sh migrate       # apply Alembic migrations
 ./dev.sh test          # pytest

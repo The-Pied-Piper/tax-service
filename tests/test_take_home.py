@@ -16,7 +16,7 @@ from app.generated.handlers import Adapters
 from app.main import build_adapters, create_app
 from app.settings import Settings
 
-BASE = "/api/v1"
+BASE = "/tax/v1"
 COMPUTE = f"{BASE}/take-home-calculations:compute"
 CAD = {
     "name": "ca/cad",

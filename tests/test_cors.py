@@ -7,7 +7,7 @@ from starlette.testclient import TestClient
 from app.main import create_app
 from app.settings import Settings
 
-URL = "/api/v1/status/livez"
+URL = "/tax/v1/status/livez"
 SITE = "https://aftertaxlens.com"
 DEV_SITE = "https://dev.aftertaxlens.com"
 ALLOW = "access-control-allow-origin"
@@ -44,7 +44,7 @@ def test_other_origin_does_not() -> None:
 
 def test_error_responses_carry_the_header() -> None:
     client = _client([SITE])
-    not_found = client.get("/api/v1/nowhere", headers={"Origin": SITE})
+    not_found = client.get("/tax/v1/nowhere", headers={"Origin": SITE})
     wrong_method = client.delete(URL, headers={"Origin": SITE})
     assert (not_found.status_code, wrong_method.status_code) == (404, 405)
     assert not_found.headers[ALLOW] == SITE
@@ -76,7 +76,7 @@ def test_no_origins_configured_means_no_header() -> None:
 
 def test_bad_request_carries_the_header() -> None:
     response = _client([SITE]).post(
-        "/api/v1/take-home-calculations:compute", json={}, headers={"Origin": SITE}
+        "/tax/v1/take-home-calculations:compute", json={}, headers={"Origin": SITE}
     )
     assert response.status_code == 400
     assert response.headers[ALLOW] == SITE
@@ -125,3 +125,8 @@ def test_a_list_is_checked_too() -> None:
 def test_any_collection_is_checked(shape: type) -> None:
     with pytest.raises(ValidationError):
         Settings(cors_allowed_origins=shape(["*"]))
+
+
+def test_the_old_api_v1_path_carries_the_header_too() -> None:
+    response = _client([SITE]).get("/api/v1/status/livez", headers={"Origin": SITE})
+    assert response.headers[ALLOW] == SITE
