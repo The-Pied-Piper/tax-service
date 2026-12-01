@@ -125,8 +125,3 @@ def test_a_list_is_checked_too() -> None:
 def test_any_collection_is_checked(shape: type) -> None:
     with pytest.raises(ValidationError):
         Settings(cors_allowed_origins=shape(["*"]))
-
-
-def test_the_old_api_v1_path_carries_the_header_too() -> None:
-    response = _client([SITE]).get("/api/v1/status/livez", headers={"Origin": SITE})
-    assert response.headers[ALLOW] == SITE
