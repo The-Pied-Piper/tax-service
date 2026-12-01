@@ -32,12 +32,6 @@ from app.settings import Settings
 
 SPEC_PATH = Path(__file__).resolve().parent.parent / "openapi" / "openapi.yml"
 
-# The calculator used to live under /api/v1; every service on the shared address is now
-# served at /<service>/v1 (here /tax/v1, the spec's own base path). The old prefix keeps
-# answering for one release so the site can switch without a gap; delete this constant
-# and the second add_api call below when it is removed.
-LEGACY_BASE_PATH = "/api/v1"
-
 
 def build_adapters(settings: Settings, engine: AsyncEngine) -> Adapters:
     """Construct outbound adapters -> services -> inbound request adapters.
@@ -72,15 +66,13 @@ def create_app(
 
     operations = build_operations(build(settings, engine))
     app = AsyncApp(__name__, lifespan=lifespan)
-    for base_path in (None, LEGACY_BASE_PATH):  # None: the spec's own base path, /tax/v1
-        app.add_api(
-            SPEC_PATH,
-            base_path=base_path,
-            resolver=Resolver(function_resolver=operations.__getitem__),
-            pythonic_params=True,
-            strict_validation=True,
-            validate_responses=settings.validate_responses,
-        )
+    app.add_api(
+        SPEC_PATH,
+        resolver=Resolver(function_resolver=operations.__getitem__),
+        pythonic_params=True,
+        strict_validation=True,
+        validate_responses=settings.validate_responses,
+    )
     http_errors.register_error_handlers(app)
     if settings.cors_allowed_origins:
         # Browser access from the website's own origins only. Methods and headers match the

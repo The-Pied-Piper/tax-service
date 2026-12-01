@@ -33,7 +33,7 @@ The answer (the `unit` objects, which describe how to format each amount, are le
 
 `GET /tax/v1/jurisdictions` lists the supported jurisdictions and years. The figures follow the published forms; this is an independent estimation tool. The full contract is in [`openapi/openapi.yml`](openapi/openapi.yml).
 
-Every service on the shared address is served at `/<service>/v1`, so the calculator is at `/tax/v1`. The old `/api/v1/...` path answers the same for one more release (`LEGACY_BASE_PATH` in `app/main.py`); the deploy checks below still use it, and move to `/tax/v1` when it is removed.
+Every service on the shared address is served at `/<service>/v1`, so the calculator is at `/tax/v1`.
 
 ## Run
 
@@ -157,7 +157,7 @@ The adapter comes from public.ecr.aws, which limits pulls that are not signed in
   `AWS_ACCOUNT_ID_DEV` and `AWS_ECR_PUSH_ROLE_ARN_DEV`; without them it does nothing.
 - A second job in the same workflow then points the dev function at that image
   (`aws lambda update-function-code`), waits for the update, and checks
-  `/api/v1/status/readyz`, through a second OIDC role that can do nothing else. It
+  `/tax/v1/status/readyz`, through a second OIDC role that can do nothing else. It
   needs the repository variables `AWS_LAMBDA_DEPLOY_ROLE_ARN_DEV` (a role that may only
   update that one function's code, read its configuration and read images from the
   repository) and `LAMBDA_FUNCTION_NAME_DEV`; without them it does nothing. A merge to main
@@ -170,7 +170,7 @@ Publishing a release with a release number (`v1`, `v2`, `v3`) starts
 `.github/workflows/release.yml`, which is only a trigger. It calls two reusable
 workflows pinned to `main`: `release-push.yml` builds the tagged commit and pushes it as
 `sha-<commit>` and the release tag, and `release-deploy.yml` points the prod function at
-that image by its digest and checks `https://api.aftertaxlens.com/api/v1/status/readyz`.
+that image by its digest and checks `https://api.aftertaxlens.com/tax/v1/status/readyz`.
 Each job waits for your approval in its own GitHub environment (`prod-image`, then
 `prod-deploy`), and its AWS role should trust only that
 environment, a `v*` tag and its own workflow file as it is on `main`. Before any role is
