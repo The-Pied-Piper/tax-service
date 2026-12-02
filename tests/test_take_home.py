@@ -261,17 +261,26 @@ def test_jurisdictions_list(client: TestClient) -> None:
             {
                 "code": "CA-YT",
                 "name": "Yukon",
-                "years": [{"year": 2025, "provisional": False}],
+                "years": [
+                    {"year": 2025, "provisional": False},
+                    {"year": 2026, "provisional": True},
+                ],
             },
             {
                 "code": "CA-NT",
                 "name": "Northwest Territories",
-                "years": [{"year": 2025, "provisional": False}],
+                "years": [
+                    {"year": 2025, "provisional": False},
+                    {"year": 2026, "provisional": True},
+                ],
             },
             {
                 "code": "CA-NU",
                 "name": "Nunavut",
-                "years": [{"year": 2025, "provisional": False}],
+                "years": [
+                    {"year": 2025, "provisional": False},
+                    {"year": 2026, "provisional": True},
+                ],
             },
             {
                 "code": "CA-QC",
@@ -734,6 +743,9 @@ YUKON = [
     (2025, "20000.00", "1309.75", "0.00", "18690.25", "0.0655", "0.0759"),
     (2025, "70000.00", "13593.39", "8559.16", "56406.61", "0.1942", "0.3412"),
     (2025, "275000.00", "90736.92", "85229.34", "184263.08", "0.3300", "0.4580"),
+    (2026, "20000.00", "1307.75", "0.00", "18692.25", "0.0654", "0.0758"),
+    (2026, "70000.00", "13276.17", "8196.35", "56723.83", "0.1897", "0.3415"),
+    (2026, "275000.00", "90030.46", "84260.94", "184969.54", "0.3274", "0.4580"),
 ]
 
 
@@ -760,7 +772,7 @@ def test_yukon_compute_with_both_rates(
     assert body["total_deductions"] == total
     assert body["income_tax"] == income_tax
     assert body["take_home"] == take_home
-    assert body["provisional"] is False
+    assert body["provisional"] is (year == 2026)
     assert body["unit"] == CAD
     assert body["average_income_tax_rate"] == {"amount": average, "unit": PERCENT}
     assert body["marginal_income_tax_rate"] == {"amount": marginal, "unit": PERCENT}
@@ -770,7 +782,7 @@ def test_yukon_compute_with_both_rates(
 
 
 def test_yukon_is_not_offered_in_a_year_it_lacks(client: TestClient) -> None:
-    response = compute(client, jurisdiction_code="CA-YT", year=2026)
+    response = compute(client, jurisdiction_code="CA-YT", year=2024)
     assert response.status_code == 400
     assert response.json()["field"] == "year"
 
@@ -780,6 +792,9 @@ NORTHWEST_TERRITORIES = [
     (2025, "20000.00", "1309.75", "0.00", "18690.25", "0.0655", "0.0759"),
     (2025, "70000.00", "13532.47", "8498.24", "56467.53", "0.1933", "0.3375"),
     (2025, "275000.00", "92836.05", "87328.47", "182163.95", "0.3376", "0.4705"),
+    (2026, "20000.00", "1307.75", "0.00", "18692.25", "0.0654", "0.0758"),
+    (2026, "70000.00", "13218.85", "8139.03", "56781.15", "0.1888", "0.3377"),
+    (2026, "275000.00", "92105.16", "86335.64", "182894.84", "0.3349", "0.4705"),
 ]
 
 
@@ -807,7 +822,7 @@ def test_northwest_territories_compute_with_both_rates(
     assert body["total_deductions"] == total
     assert body["income_tax"] == income_tax
     assert body["take_home"] == take_home
-    assert body["provisional"] is False
+    assert body["provisional"] is (year == 2026)
     assert body["unit"] == CAD
     assert body["average_income_tax_rate"] == {"amount": average, "unit": PERCENT}
     assert body["marginal_income_tax_rate"] == {"amount": marginal, "unit": PERCENT}
@@ -817,7 +832,7 @@ def test_northwest_territories_compute_with_both_rates(
 
 
 def test_northwest_territories_is_not_offered_in_a_year_it_lacks(client: TestClient) -> None:
-    response = compute(client, jurisdiction_code="CA-NT", year=2026)
+    response = compute(client, jurisdiction_code="CA-NT", year=2024)
     assert response.status_code == 400
     assert response.json()["field"] == "year"
 
@@ -827,6 +842,9 @@ NUNAVUT = [
     (2025, "20000.00", "1309.75", "0.00", "18690.25", "0.0655", "0.0759"),
     (2025, "70000.00", "12678.13", "7643.90", "57321.87", "0.1811", "0.3226"),
     (2025, "275000.00", "86415.57", "80907.99", "188584.43", "0.3142", "0.4450"),
+    (2026, "20000.00", "1307.75", "0.00", "18692.25", "0.0654", "0.0758"),
+    (2026, "70000.00", "12366.23", "7286.41", "57633.77", "0.1767", "0.3228"),
+    (2026, "275000.00", "85695.45", "79925.93", "189304.55", "0.3116", "0.4450"),
 ]
 
 
@@ -853,7 +871,7 @@ def test_nunavut_compute_with_both_rates(
     assert body["total_deductions"] == total
     assert body["income_tax"] == income_tax
     assert body["take_home"] == take_home
-    assert body["provisional"] is False
+    assert body["provisional"] is (year == 2026)
     assert body["unit"] == CAD
     assert body["average_income_tax_rate"] == {"amount": average, "unit": PERCENT}
     assert body["marginal_income_tax_rate"] == {"amount": marginal, "unit": PERCENT}
@@ -863,7 +881,7 @@ def test_nunavut_compute_with_both_rates(
 
 
 def test_nunavut_is_not_offered_in_a_year_it_lacks(client: TestClient) -> None:
-    response = compute(client, jurisdiction_code="CA-NU", year=2026)
+    response = compute(client, jurisdiction_code="CA-NU", year=2024)
     assert response.status_code == 400
     assert response.json()["field"] == "year"
 
@@ -962,18 +980,11 @@ def test_contributions_are_total_deductions_less_income_tax_in_every_province(
         "CA-NB",
         "CA-NS",
         "CA-PE",
+        "CA-YT",
+        "CA-NT",
+        "CA-NU",
     ):
         body = compute(client, jurisdiction_code=code, year=year, salary=salary).json()
-        contributions.add(Decimal(body["total_deductions"]) - Decimal(body["income_tax"]))
-    assert len(contributions) == 1
-
-
-@pytest.mark.parametrize("salary", ["20000.00", "70000.00", "200000.00"])
-def test_territories_contributions_match_ontario_in_2025(client: TestClient, salary: str) -> None:
-    """The territories are offered for 2025 only, so they join the check above for that year."""
-    contributions = set()
-    for code in ("CA-ON", "CA-YT", "CA-NT", "CA-NU"):
-        body = compute(client, jurisdiction_code=code, year=2025, salary=salary).json()
         contributions.add(Decimal(body["total_deductions"]) - Decimal(body["income_tax"]))
     assert len(contributions) == 1
 

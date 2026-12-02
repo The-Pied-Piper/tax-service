@@ -213,19 +213,19 @@ SUPPORTED_JURISDICTIONS = (
     SupportedJurisdiction(
         "CA-YT",
         "Yukon",
-        (SupportedYear(2025, provisional=False),),
+        (SupportedYear(2025, provisional=False), SupportedYear(2026, provisional=True)),
         languages=("en",),
     ),
     SupportedJurisdiction(
         "CA-NT",
         "Northwest Territories",
-        (SupportedYear(2025, provisional=False),),
+        (SupportedYear(2025, provisional=False), SupportedYear(2026, provisional=True)),
         languages=("en",),
     ),
     SupportedJurisdiction(
         "CA-NU",
         "Nunavut",
-        (SupportedYear(2025, provisional=False),),
+        (SupportedYear(2025, provisional=False), SupportedYear(2026, provisional=True)),
         languages=("en",),
     ),
     SupportedJurisdiction(
