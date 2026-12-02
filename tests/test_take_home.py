@@ -155,7 +155,7 @@ def test_every_trace_form_has_a_display_name(client: TestClient) -> None:
 @pytest.mark.parametrize(
     ("overrides", "field"),
     [
-        ({"jurisdiction_code": "CA-YT"}, "jurisdiction_code"),
+        ({"jurisdiction_code": "CA-XX"}, "jurisdiction_code"),
         ({"year": 2024}, "year"),
         ({"salary": "0.00"}, "salary"),
         ({"language_code": "fr"}, "language_code"),
@@ -259,6 +259,21 @@ def test_jurisdictions_list(client: TestClient) -> None:
                 ],
             },
             {
+                "code": "CA-YT",
+                "name": "Yukon",
+                "years": [{"year": 2025, "provisional": False}],
+            },
+            {
+                "code": "CA-NT",
+                "name": "Northwest Territories",
+                "years": [{"year": 2025, "provisional": False}],
+            },
+            {
+                "code": "CA-NU",
+                "name": "Nunavut",
+                "years": [{"year": 2025, "provisional": False}],
+            },
+            {
                 "code": "CA-QC",
                 "name": "Québec",
                 "years": [
@@ -302,7 +317,7 @@ def test_the_first_unsupported_value_is_the_one_named(client: TestClient) -> Non
     # Checked in this order: salary, jurisdiction_code, year, then the language.
     assert compute(client, salary="0.00", year=2024).json()["field"] == "salary"
     assert (
-        compute(client, jurisdiction_code="CA-YT", year=2024).json()["field"] == "jurisdiction_code"
+        compute(client, jurisdiction_code="CA-XX", year=2024).json()["field"] == "jurisdiction_code"
     )
     assert compute(client, year=2024, language_code="fr").json()["field"] == "year"
 
@@ -710,6 +725,149 @@ def test_prince_edward_island_is_not_offered_in_a_year_it_lacks(client: TestClie
     assert response.json()["field"] == "year"
 
 
+def test_ontario_70000_is_unchanged_by_the_territories(client: TestClient) -> None:
+    assert compute(client).json()["take_home"] == "53468.68"
+
+
+# Yukon: (year, salary, total_deductions, income_tax, take_home, avg, marginal)
+YUKON = [
+    (2025, "20000.00", "1309.75", "0.00", "18690.25", "0.0655", "0.0759"),
+    (2025, "70000.00", "13593.39", "8559.16", "56406.61", "0.1942", "0.3412"),
+    (2025, "275000.00", "90736.92", "85229.34", "184263.08", "0.3300", "0.4580"),
+]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize(
+    ("year", "salary", "total", "income_tax", "take_home", "average", "marginal"), YUKON
+)
+def test_yukon_compute_with_both_rates(
+    client: TestClient,
+    year: int,
+    salary: str,
+    total: str,
+    income_tax: str,
+    take_home: str,
+    average: str,
+    marginal: str,
+    trace: bool,
+) -> None:
+    response = compute(
+        client, jurisdiction_code="CA-YT", year=year, salary=salary, include_trace=trace
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_deductions"] == total
+    assert body["income_tax"] == income_tax
+    assert body["take_home"] == take_home
+    assert body["provisional"] is False
+    assert body["unit"] == CAD
+    assert body["average_income_tax_rate"] == {"amount": average, "unit": PERCENT}
+    assert body["marginal_income_tax_rate"] == {"amount": marginal, "unit": PERCENT}
+    assert ("trace" in body) is trace
+    if trace:
+        assert "ca-yt/return" in {entry["form"] for entry in body["trace"]}
+
+
+def test_yukon_is_not_offered_in_a_year_it_lacks(client: TestClient) -> None:
+    response = compute(client, jurisdiction_code="CA-YT", year=2026)
+    assert response.status_code == 400
+    assert response.json()["field"] == "year"
+
+
+# Northwest Territories: (year, salary, total_deductions, income_tax, take_home, avg, marginal)
+NORTHWEST_TERRITORIES = [
+    (2025, "20000.00", "1309.75", "0.00", "18690.25", "0.0655", "0.0759"),
+    (2025, "70000.00", "13532.47", "8498.24", "56467.53", "0.1933", "0.3375"),
+    (2025, "275000.00", "92836.05", "87328.47", "182163.95", "0.3376", "0.4705"),
+]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize(
+    ("year", "salary", "total", "income_tax", "take_home", "average", "marginal"),
+    NORTHWEST_TERRITORIES,
+)
+def test_northwest_territories_compute_with_both_rates(
+    client: TestClient,
+    year: int,
+    salary: str,
+    total: str,
+    income_tax: str,
+    take_home: str,
+    average: str,
+    marginal: str,
+    trace: bool,
+) -> None:
+    response = compute(
+        client, jurisdiction_code="CA-NT", year=year, salary=salary, include_trace=trace
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_deductions"] == total
+    assert body["income_tax"] == income_tax
+    assert body["take_home"] == take_home
+    assert body["provisional"] is False
+    assert body["unit"] == CAD
+    assert body["average_income_tax_rate"] == {"amount": average, "unit": PERCENT}
+    assert body["marginal_income_tax_rate"] == {"amount": marginal, "unit": PERCENT}
+    assert ("trace" in body) is trace
+    if trace:
+        assert "ca-nt/return" in {entry["form"] for entry in body["trace"]}
+
+
+def test_northwest_territories_is_not_offered_in_a_year_it_lacks(client: TestClient) -> None:
+    response = compute(client, jurisdiction_code="CA-NT", year=2026)
+    assert response.status_code == 400
+    assert response.json()["field"] == "year"
+
+
+# Nunavut: (year, salary, total_deductions, income_tax, take_home, avg, marginal)
+NUNAVUT = [
+    (2025, "20000.00", "1309.75", "0.00", "18690.25", "0.0655", "0.0759"),
+    (2025, "70000.00", "12678.13", "7643.90", "57321.87", "0.1811", "0.3226"),
+    (2025, "275000.00", "86415.57", "80907.99", "188584.43", "0.3142", "0.4450"),
+]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize(
+    ("year", "salary", "total", "income_tax", "take_home", "average", "marginal"), NUNAVUT
+)
+def test_nunavut_compute_with_both_rates(
+    client: TestClient,
+    year: int,
+    salary: str,
+    total: str,
+    income_tax: str,
+    take_home: str,
+    average: str,
+    marginal: str,
+    trace: bool,
+) -> None:
+    response = compute(
+        client, jurisdiction_code="CA-NU", year=year, salary=salary, include_trace=trace
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_deductions"] == total
+    assert body["income_tax"] == income_tax
+    assert body["take_home"] == take_home
+    assert body["provisional"] is False
+    assert body["unit"] == CAD
+    assert body["average_income_tax_rate"] == {"amount": average, "unit": PERCENT}
+    assert body["marginal_income_tax_rate"] == {"amount": marginal, "unit": PERCENT}
+    assert ("trace" in body) is trace
+    if trace:
+        assert "ca-nu/return" in {entry["form"] for entry in body["trace"]}
+
+
+def test_nunavut_is_not_offered_in_a_year_it_lacks(client: TestClient) -> None:
+    response = compute(client, jurisdiction_code="CA-NU", year=2026)
+    assert response.status_code == 400
+    assert response.json()["field"] == "year"
+
+
 # Quebec: (year, salary, total_deductions, income_tax, take_home, average rate, marginal rate)
 QUEBEC = [
     (2025, "20000.00", "1544.81", "128.01", "18455.19", "0.0772", "0.3234"),
@@ -794,14 +952,48 @@ def test_contributions_are_total_deductions_less_income_tax_in_every_province(
     """CPP and EI do not depend on the province, so total_deductions less income_tax (what they add
     up to) is the same everywhere; it breaks if income_tax is read from a different line."""
     contributions = set()
-    for code in ("CA-ON", "CA-AB", "CA-BC", "CA-MB", "CA-SK", "CA-NL", "CA-NB", "CA-NS", "CA-PE"):
+    for code in (
+        "CA-ON",
+        "CA-AB",
+        "CA-BC",
+        "CA-MB",
+        "CA-SK",
+        "CA-NL",
+        "CA-NB",
+        "CA-NS",
+        "CA-PE",
+    ):
         body = compute(client, jurisdiction_code=code, year=year, salary=salary).json()
         contributions.add(Decimal(body["total_deductions"]) - Decimal(body["income_tax"]))
     assert len(contributions) == 1
 
 
+@pytest.mark.parametrize("salary", ["20000.00", "70000.00", "200000.00"])
+def test_territories_contributions_match_ontario_in_2025(client: TestClient, salary: str) -> None:
+    """The territories are offered for 2025 only, so they join the check above for that year."""
+    contributions = set()
+    for code in ("CA-ON", "CA-YT", "CA-NT", "CA-NU"):
+        body = compute(client, jurisdiction_code=code, year=2025, salary=salary).json()
+        contributions.add(Decimal(body["total_deductions"]) - Decimal(body["income_tax"]))
+    assert len(contributions) == 1
+
+
 @pytest.mark.parametrize(
-    "code", ["CA-ON", "CA-AB", "CA-BC", "CA-MB", "CA-SK", "CA-NL", "CA-NB", "CA-NS", "CA-PE"]
+    "code",
+    [
+        "CA-ON",
+        "CA-AB",
+        "CA-BC",
+        "CA-MB",
+        "CA-SK",
+        "CA-NL",
+        "CA-NB",
+        "CA-NS",
+        "CA-PE",
+        "CA-YT",
+        "CA-NT",
+        "CA-NU",
+    ],
 )
 def test_income_tax_is_the_total_payable_line_of_the_trace(client: TestClient, code: str) -> None:
     body = compute(client, jurisdiction_code=code, include_trace=True).json()
