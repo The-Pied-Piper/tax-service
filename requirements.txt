@@ -91,7 +91,7 @@ rpds-py==2026.9.1
     # via
     #   jsonschema
     #   referencing
-sqlalchemy[asyncio]==2.1.8
+sqlalchemy[asyncio]==2.1.9
     # via
     #   -r requirements.in
     #   alembic
