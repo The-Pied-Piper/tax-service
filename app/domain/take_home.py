@@ -31,8 +31,8 @@ MONTHS_IN_YEAR = 12
 
 @dataclass(frozen=True)
 class Answers:
-    """The optional answers beside the salary; None is not asked. Never logged: they are what a
-    person entered about themselves."""
+    """The optional answers beside the salary; None is not asked. This service never logs them
+    (the fields are left out of repr)."""
 
     birth_year: int | None = field(default=None, repr=False)
     months_rent_paid: int | None = field(default=None, repr=False)
