@@ -22,7 +22,16 @@ ANSWER_FIELDS = ("birth_year", "months_rent_paid", "days_lived_in_territory")
 class AnswerSafeBodyValidator(JSONRequestBodyValidator):  # type: ignore[misc]
     """The JSON body validator, except that an invalid answer is an InvalidRequestError."""
 
+    async def _parse(self, stream: Any, scope: Any) -> Any:
+        try:
+            parsed: Any = await super()._parse(stream, scope)
+        except UnicodeDecodeError:
+            raise InvalidRequestError("body", "body must be UTF-8 text") from None
+        return parsed
+
     def _validate(self, body: Any) -> dict[str, Any] | None:
+        if body is not None and not isinstance(body, dict):
+            raise InvalidRequestError("body", "body must be a JSON object")
         for error in self._validator.iter_errors(body):
             field = error.path[0] if len(error.path) == 1 else None
             if field in ANSWER_FIELDS:
