@@ -72,6 +72,7 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
         Field(
             description="Rent paid in the tax year, in dollars with up to two decimals, 0 or more and below 1e15 (Manitoba MB479 line 30). Optional; leave it out when not asking. Taken by Manitoba only; sent to another jurisdiction it is refused.\n",
             examples=["9000.00"],
+            max_length=18,
             pattern="^[0-9]+(\\.[0-9]{1,2})?$",
         ),
     ] = None
@@ -80,6 +81,7 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
         Field(
             description="School taxes paid in the tax year, in dollars with up to two decimals, 0 or more and below 1e15 (Manitoba MB479 line 20). Optional; leave it out when not asking. Taken by Manitoba only; sent to another jurisdiction it is refused.\n",
             examples=["1500.00"],
+            max_length=18,
             pattern="^[0-9]+(\\.[0-9]{1,2})?$",
         ),
     ] = None
@@ -88,6 +90,7 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
         Field(
             description="Homeowners affordability tax credit advance shown on the property tax statement, in dollars with up to two decimals, 0 or more and below 1e15 (Manitoba MB479 line 21). Optional; leave it out when none was received or not asking. Taken by Manitoba only; sent to another jurisdiction it is refused.\n",
             examples=["0.00"],
+            max_length=18,
             pattern="^[0-9]+(\\.[0-9]{1,2})?$",
         ),
     ] = None

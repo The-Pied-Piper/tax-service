@@ -13,16 +13,24 @@ CENTS = Decimal("0.01")
 SALARY_LIMIT = Decimal("1e15")
 
 
+def _check_dollars(name: str, amount: Decimal, *, above_zero: bool) -> None:
+    """Refuses an amount that is not a number, not above 0 (or below 0 when 0 is allowed), finer
+    than cents or at the limit."""
+    if not amount.is_finite():
+        raise InvalidArgumentError(name, f"{name} must be a number")
+    if amount <= 0 if above_zero else amount < 0:
+        raise InvalidArgumentError(
+            name, f"{name} must be above 0" if above_zero else f"{name} must not be below 0"
+        )
+    if amount >= SALARY_LIMIT:
+        raise InvalidArgumentError(name, f"{name} must be below {SALARY_LIMIT:,.0f}")
+    if amount != amount.quantize(CENTS):
+        raise InvalidArgumentError(name, f"{name} must have at most two decimal places")
+
+
 def check_salary(salary: Decimal) -> None:
     """Refuses a salary that is not a number, not above 0, finer than cents or at the limit."""
-    if not salary.is_finite():
-        raise InvalidArgumentError("salary", "salary must be a number")
-    if salary <= 0:
-        raise InvalidArgumentError("salary", "salary must be above 0")
-    if salary >= SALARY_LIMIT:
-        raise InvalidArgumentError("salary", f"salary must be below {SALARY_LIMIT:,.0f}")
-    if salary != salary.quantize(CENTS):
-        raise InvalidArgumentError("salary", "salary must have at most two decimal places")
+    _check_dollars("salary", salary, above_zero=True)
 
 
 FIRST_BIRTH_YEAR = 1900
@@ -41,20 +49,6 @@ class Answers:
     school_taxes_paid: Decimal | None = field(default=None, repr=False)
     homeowner_credit_advance: Decimal | None = field(default=None, repr=False)
     days_at_address: int | None = field(default=None, repr=False)
-
-
-def _check_dollars(name: str, amount: Decimal | None) -> None:
-    """Refuses an amount that is not a number, below 0, finer than cents or at the limit."""
-    if amount is None:
-        return
-    if not amount.is_finite():
-        raise InvalidArgumentError(name, f"{name} must be a number")
-    if amount < 0:
-        raise InvalidArgumentError(name, f"{name} must not be below 0")
-    if amount >= SALARY_LIMIT:
-        raise InvalidArgumentError(name, f"{name} must be below {SALARY_LIMIT:,.0f}")
-    if amount != amount.quantize(CENTS):
-        raise InvalidArgumentError(name, f"{name} must have at most two decimal places")
 
 
 def check_answers(answers: Answers, year: int) -> None:
@@ -76,9 +70,14 @@ def check_answers(answers: Answers, year: int) -> None:
         raise InvalidArgumentError(
             "days_lived_in_territory", f"days_lived_in_territory must be from 1 to {days}"
         )
-    _check_dollars("rent_paid", answers.rent_paid)
-    _check_dollars("school_taxes_paid", answers.school_taxes_paid)
-    _check_dollars("homeowner_credit_advance", answers.homeowner_credit_advance)
+    if answers.rent_paid is not None:
+        _check_dollars("rent_paid", answers.rent_paid, above_zero=False)
+    if answers.school_taxes_paid is not None:
+        _check_dollars("school_taxes_paid", answers.school_taxes_paid, above_zero=False)
+    if answers.homeowner_credit_advance is not None:
+        _check_dollars(
+            "homeowner_credit_advance", answers.homeowner_credit_advance, above_zero=False
+        )
     if answers.days_at_address is not None and not 1 <= answers.days_at_address <= days:
         raise InvalidArgumentError("days_at_address", f"days_at_address must be from 1 to {days}")
 

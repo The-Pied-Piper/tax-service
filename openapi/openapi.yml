@@ -158,9 +158,10 @@ components:
           type: string
           description: >
             Rent paid in the tax year, in dollars with up to two decimals, 0 or more and below 1e15
-            (Manitoba MB479 line 30). Optional; leave it out when not
-            asking. Taken by Manitoba only; sent to another jurisdiction it is refused.
+            (Manitoba MB479 line 30). Optional; leave it out when not asking. Taken by Manitoba
+            only; sent to another jurisdiction it is refused.
           pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          maxLength: 18
           example: "9000.00"
         school_taxes_paid:
           type: string
@@ -169,6 +170,7 @@ components:
             below 1e15 (Manitoba MB479 line 20). Optional; leave it out when not asking. Taken by
             Manitoba only; sent to another jurisdiction it is refused.
           pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          maxLength: 18
           example: "1500.00"
         homeowner_credit_advance:
           type: string
@@ -178,6 +180,7 @@ components:
             Optional; leave it out when none was received or not asking. Taken by Manitoba only;
             sent to another jurisdiction it is refused.
           pattern: '^[0-9]+(\.[0-9]{1,2})?$'
+          maxLength: 18
           example: "0.00"
         days_at_address:
           type: integer

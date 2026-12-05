@@ -35,12 +35,14 @@ ENGLISH = "en"
 
 # The engine inputs each answer sets. One days answer sets both lines of the northern residents
 # deduction. Months of rent are a line of each province's own credit form, so they are named by
-# jurisdiction; any other jurisdiction is sent the first, which its return does not have, so the
-# engine refuses it. Manitoba's lines take their counts as numbers of the same kind as the dollars.
+# jurisdiction, with the kind of number that line takes (British Columbia's a whole number,
+# Manitoba's a Decimal like its dollars); any other jurisdiction is sent British Columbia's, which
+# its return does not have, so the engine refuses it.
 BIRTH_YEAR = "ca/birth_year"
+BC_MONTHS_RENT_PAID = ("ca-bc/bc479_renters_months_line_37", int)
 MONTHS_RENT_PAID = {
-    "CA-BC": "ca-bc/bc479_renters_months_line_37",
-    "CA-MB": "ca-mb/mb479_months_rented_line_37",
+    "CA-BC": BC_MONTHS_RENT_PAID,
+    "CA-MB": ("ca-mb/mb479_months_rented_line_37", Decimal),
 }
 DAYS_LIVED_IN_TERRITORY = ("ca/t2222_line_1_days", "ca/t2222_line_2_days")
 RENT_PAID = "ca-mb/mb479_rent_paid_line_30"
@@ -61,12 +63,8 @@ def _inputs(jurisdiction_code: str, answers: Answers) -> dict[str, int | Decimal
     if answers.birth_year is not None:
         inputs[BIRTH_YEAR] = answers.birth_year
     if answers.months_rent_paid is not None:
-        name = MONTHS_RENT_PAID.get(jurisdiction_code, MONTHS_RENT_PAID["CA-BC"])
-        inputs[name] = (
-            Decimal(answers.months_rent_paid)
-            if jurisdiction_code == "CA-MB"
-            else answers.months_rent_paid
-        )
+        name, kind = MONTHS_RENT_PAID.get(jurisdiction_code, BC_MONTHS_RENT_PAID)
+        inputs[name] = kind(answers.months_rent_paid)
     if answers.days_lived_in_territory is not None:
         for name in DAYS_LIVED_IN_TERRITORY:
             inputs[name] = answers.days_lived_in_territory

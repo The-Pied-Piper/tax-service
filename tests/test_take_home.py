@@ -1145,6 +1145,13 @@ def test_a_manitoba_money_answer_that_is_not_dollars_and_cents_is_a_400(
 
 
 @pytest.mark.parametrize("field", ["rent_paid", "school_taxes_paid", "homeowner_credit_advance"])
+def test_a_manitoba_money_answer_longer_than_any_amount_is_a_400(
+    client: TestClient, field: str
+) -> None:
+    assert compute(client, jurisdiction_code="CA-MB", **{field: "1" * 19}).status_code == 400
+
+
+@pytest.mark.parametrize("field", ["rent_paid", "school_taxes_paid", "homeowner_credit_advance"])
 def test_a_manitoba_money_answer_at_the_limit_is_a_400_naming_the_field(
     client: TestClient, field: str
 ) -> None:
