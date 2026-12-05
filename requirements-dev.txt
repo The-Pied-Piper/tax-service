@@ -195,7 +195,7 @@ ruff==0.17.6
     # via -r requirements-dev.in
 six==1.17.0
     # via rfc3339-validator
-sqlalchemy[asyncio]==2.1.8
+sqlalchemy[asyncio]==2.1.9
     # via
     #   -r requirements.in
     #   alembic
