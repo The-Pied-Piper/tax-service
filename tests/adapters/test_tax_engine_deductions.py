@@ -282,3 +282,10 @@ async def test_an_answer_the_engine_refuses_is_the_ports_invalid_argument_naming
         await calculate(TaxEngineDeductions(), answers=Answers(months_rent_paid=12))
     assert refused.value.field == "months_rent_paid"
     assert "12" not in str(refused.value)
+
+
+async def test_with_several_answers_refused_the_first_in_field_order_is_named() -> None:
+    answers = Answers(birth_year=1950, months_rent_paid=12, days_lived_in_territory=200)
+    with pytest.raises(InvalidArgumentError) as refused:
+        await calculate(TaxEngineDeductions(), code="CA-AB", answers=answers)
+    assert refused.value.field == "months_rent_paid"

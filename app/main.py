@@ -18,7 +18,7 @@ from connexion.resolver import Resolver
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.cors import CORSMiddleware
 
-from app.adapters.inbound import http_errors
+from app.adapters.inbound import answer_validation, http_errors
 from app.adapters.inbound.jurisdictions_adapter import JurisdictionsRequestAdapter
 from app.adapters.inbound.status_adapter import StatusRequestAdapter
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
@@ -71,6 +71,7 @@ def create_app(
         resolver=Resolver(function_resolver=operations.__getitem__),
         pythonic_params=True,
         strict_validation=True,
+        validator_map=answer_validation.validator_map(),
         validate_responses=settings.validate_responses,
     )
     http_errors.register_error_handlers(app)

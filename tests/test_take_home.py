@@ -1,5 +1,6 @@
 """The take-home endpoints, run against the real tax engine (no database is touched)."""
 
+import logging
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
@@ -1078,3 +1079,17 @@ def test_an_answer_that_is_not_a_whole_number_is_a_400(client: TestClient) -> No
 
 def test_a_leap_year_has_366_days_to_live_in() -> None:
     check_answers(Answers(days_lived_in_territory=366), 2028)
+
+
+@pytest.mark.parametrize("value", ["1947", 1950.5, True, None, [1950], {"a": 1}])
+@pytest.mark.parametrize("field", ["birth_year", "months_rent_paid", "days_lived_in_territory"])
+def test_an_answer_of_the_wrong_type_is_a_400_naming_the_field_and_never_logged(
+    client: TestClient, caplog: pytest.LogCaptureFixture, field: str, value: Any
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    response = compute(client, **{field: value})
+    assert response.status_code == 400
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["field"] == field
+    assert "1947" not in response.text and "1950" not in response.text
+    assert "1947" not in caplog.text and "1950" not in caplog.text

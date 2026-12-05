@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import calendar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from app.domain.errors import InvalidArgumentError
@@ -34,9 +34,9 @@ class Answers:
     """The optional answers beside the salary; None is not asked. Never logged: they are what a
     person entered about themselves."""
 
-    birth_year: int | None = None
-    months_rent_paid: int | None = None
-    days_lived_in_territory: int | None = None
+    birth_year: int | None = field(default=None, repr=False)
+    months_rent_paid: int | None = field(default=None, repr=False)
+    days_lived_in_territory: int | None = field(default=None, repr=False)
 
 
 def check_answers(answers: Answers, year: int) -> None:

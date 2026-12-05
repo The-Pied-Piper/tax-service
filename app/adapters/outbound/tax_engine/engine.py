@@ -59,18 +59,12 @@ def _inputs(answers: Answers) -> dict[str, int]:
     return inputs
 
 
-def _refused_field(refusal: InvalidCompositionError, answers: Answers) -> str | None:
-    """The field of an answer the engine says is not an input of the return, if it names one.
-    The engine names an input by its local name, so that is what is looked for in its message."""
-    asked = {
-        "birth_year": (answers.birth_year, (BIRTH_YEAR,)),
-        "months_rent_paid": (answers.months_rent_paid, (MONTHS_RENT_PAID,)),
-        "days_lived_in_territory": (answers.days_lived_in_territory, DAYS_LIVED_IN_TERRITORY),
-    }
-    for field, (value, names) in asked.items():
-        if value is not None and any(name.rsplit("/", 1)[-1] in str(refusal) for name in names):
-            return field
-    return None
+ANSWER_FIELDS = ("birth_year", "months_rent_paid", "days_lived_in_territory")
+
+
+def _only(answers: Answers, field: str) -> Answers:
+    """The answers with just this one kept."""
+    return Answers(**{field: getattr(answers, field)})
 
 
 def _present(text: str | None) -> str | None:
@@ -141,7 +135,9 @@ class TaxEngineDeductions:
                 self._calculate, jurisdiction_code, year, salary, with_trace, answers
             )
         except InvalidCompositionError as exc:
-            field = _refused_field(exc, answers)
+            field = await asyncio.to_thread(
+                self._refused_field, jurisdiction_code, year, salary, answers
+            )
             if field is None:
                 raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
             raise InvalidArgumentError(
@@ -149,6 +145,20 @@ class TaxEngineDeductions:
             ) from exc
         except (EngineError, ArithmeticError, KeyError, TypeError, ValueError) as exc:
             raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
+
+    def _refused_field(
+        self, jurisdiction_code: str, year: int, salary: Decimal, answers: Answers
+    ) -> str | None:
+        """The first answer given that the engine refuses on its own, found by asking again with
+        each alone, so nothing depends on how the engine words its refusal."""
+        for field in ANSWER_FIELDS:
+            if getattr(answers, field) is None:
+                continue
+            try:
+                self._calculate(jurisdiction_code, year, salary, False, _only(answers, field))
+            except InvalidCompositionError:
+                return field
+        return None
 
     def _calculate(
         self,
