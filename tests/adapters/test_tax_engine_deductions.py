@@ -177,6 +177,8 @@ def engine_result(
         unit=CAD_UNIT,
         average_tax_rate=average,
         marginal_tax_rate=marginal,
+        return_benefits=(),
+        other_benefits=(),
         trace=trace,
     )
 
