@@ -25,6 +25,12 @@ from app.generated.models import (
 )
 
 
+def _dollars(text: str | None) -> Decimal | None:
+    """An optional amount sent as text, as a number (the pattern in the contract admits only
+    digits with up to two decimals)."""
+    return None if text is None else Decimal(text)
+
+
 class TakeHomeCalculationsRequestAdapter:
     def __init__(self, service: TakeHomeCalculationsPort) -> None:
         self._service = service
@@ -43,6 +49,10 @@ class TakeHomeCalculationsRequestAdapter:
                 birth_year=body.birth_year,
                 months_rent_paid=body.months_rent_paid,
                 days_lived_in_territory=body.days_lived_in_territory,
+                rent_paid=_dollars(body.rent_paid),
+                school_taxes_paid=_dollars(body.school_taxes_paid),
+                homeowner_credit_advance=_dollars(body.homeowner_credit_advance),
+                days_at_address=body.days_at_address,
             ),
         )
         response = ComputeTakeHomeCalculationResponse(

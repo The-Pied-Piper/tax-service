@@ -161,3 +161,24 @@ async def test_the_answers_that_were_sent_reach_the_application_and_the_rest_are
     )
     await adapter.compute_take_home_calculation(sent)
     assert recorder.answers == Answers(months_rent_paid=0)
+
+
+async def test_the_manitoba_home_answers_reach_the_application_as_decimals_and_whole_days() -> None:
+    recorder = Recorder()
+    adapter = TakeHomeCalculationsRequestAdapter(recorder)
+    sent = ComputeTakeHomeCalculationRequest(
+        jurisdiction_code="CA-MB",
+        year=2025,
+        salary="70000.00",
+        rent_paid="9000.50",
+        school_taxes_paid="1500",
+        homeowner_credit_advance="0",
+        days_at_address=200,
+    )
+    await adapter.compute_take_home_calculation(sent)
+    assert recorder.answers == Answers(
+        rent_paid=Decimal("9000.50"),
+        school_taxes_paid=Decimal("1500"),
+        homeowner_credit_advance=Decimal("0"),
+        days_at_address=200,
+    )

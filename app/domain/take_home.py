@@ -37,6 +37,24 @@ class Answers:
     birth_year: int | None = field(default=None, repr=False)
     months_rent_paid: int | None = field(default=None, repr=False)
     days_lived_in_territory: int | None = field(default=None, repr=False)
+    rent_paid: Decimal | None = field(default=None, repr=False)
+    school_taxes_paid: Decimal | None = field(default=None, repr=False)
+    homeowner_credit_advance: Decimal | None = field(default=None, repr=False)
+    days_at_address: int | None = field(default=None, repr=False)
+
+
+def _check_dollars(name: str, amount: Decimal | None) -> None:
+    """Refuses an amount that is not a number, below 0, finer than cents or at the limit."""
+    if amount is None:
+        return
+    if not amount.is_finite():
+        raise InvalidArgumentError(name, f"{name} must be a number")
+    if amount < 0:
+        raise InvalidArgumentError(name, f"{name} must not be below 0")
+    if amount >= SALARY_LIMIT:
+        raise InvalidArgumentError(name, f"{name} must be below {SALARY_LIMIT:,.0f}")
+    if amount != amount.quantize(CENTS):
+        raise InvalidArgumentError(name, f"{name} must have at most two decimal places")
 
 
 def check_answers(answers: Answers, year: int) -> None:
@@ -58,6 +76,11 @@ def check_answers(answers: Answers, year: int) -> None:
         raise InvalidArgumentError(
             "days_lived_in_territory", f"days_lived_in_territory must be from 1 to {days}"
         )
+    _check_dollars("rent_paid", answers.rent_paid)
+    _check_dollars("school_taxes_paid", answers.school_taxes_paid)
+    _check_dollars("homeowner_credit_advance", answers.homeowner_credit_advance)
+    if answers.days_at_address is not None and not 1 <= answers.days_at_address <= days:
+        raise InvalidArgumentError("days_at_address", f"days_at_address must be from 1 to {days}")
 
 
 @dataclass(frozen=True)

@@ -291,3 +291,52 @@ async def test_with_several_answers_refused_the_first_in_field_order_is_named() 
     with pytest.raises(InvalidArgumentError) as refused:
         await calculate(TaxEngineDeductions(), code="CA-AB", answers=answers)
     assert refused.value.field == "months_rent_paid"
+
+
+async def test_months_of_rent_set_the_line_of_the_province_asked_and_manitoba_takes_decimals() -> (
+    None
+):
+    engine = RecordingEngine()
+    calculator = TaxEngineDeductions(engine)
+    await calculator.calculate(
+        "CA-MB", 2025, Decimal(70000), "en", False, Answers(months_rent_paid=12)
+    )
+    (request,) = engine.requests
+    assert dict(request.inputs) == {"ca-mb/mb479_months_rented_line_37": Decimal(12)}
+
+
+async def test_each_manitoba_home_answer_sets_its_mb479_input() -> None:
+    engine = RecordingEngine()
+    answers = Answers(
+        rent_paid=Decimal("9000.00"),
+        school_taxes_paid=Decimal("1500.00"),
+        homeowner_credit_advance=Decimal("0.00"),
+        days_at_address=200,
+    )
+    await TaxEngineDeductions(engine).calculate("CA-MB", 2025, Decimal(70000), "en", False, answers)
+    (request,) = engine.requests
+    assert dict(request.inputs) == {
+        "ca-mb/mb479_rent_paid_line_30": Decimal("9000.00"),
+        "ca-mb/mb479_school_taxes_line_20": Decimal("1500.00"),
+        "ca-mb/mb479_homeowners_advance_line_21": Decimal("0.00"),
+        "ca-mb/mb479_days_at_address_line_24": Decimal(200),
+    }
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        Answers(rent_paid=Decimal("9000.00")),
+        Answers(school_taxes_paid=Decimal("1500.00")),
+        Answers(homeowner_credit_advance=Decimal("0.00")),
+        Answers(days_at_address=200),
+    ],
+)
+async def test_a_manitoba_answer_given_to_ontario_is_refused_naming_its_field(
+    answers: Answers,
+) -> None:
+    (field,) = [name for name in vars(answers) if getattr(answers, name) is not None]
+    with pytest.raises(InvalidArgumentError) as refused:
+        await calculate(TaxEngineDeductions(), answers=answers)
+    assert refused.value.field == field
+    assert "9000" not in str(refused.value)

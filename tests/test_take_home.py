@@ -11,6 +11,7 @@ from starlette.testclient import TestClient
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
+from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import Answers, Deductions, check_answers
 from app.generated.handlers import Adapters
 from app.main import build_adapters, create_app
@@ -1076,5 +1077,140 @@ def test_an_answer_that_is_not_a_whole_number_is_a_400(client: TestClient) -> No
     assert compute(client, birth_year=1950.5).status_code == 400
 
 
+# Manitoba's home answers, 2025, $70,000: the answers and MB479 line 53 (the homeowners, renters and
+# seniors credits together, which the return lists apart from the take-home).
+MB_HOME = {
+    "rent_paid": "9000.00",
+    "months_rent_paid": 12,
+    "school_taxes_paid": "1500.00",
+    "homeowner_credit_advance": "100.00",
+    "days_at_address": 200,
+}
+MB_LINE_53 = [
+    ({}, "0.00"),
+    ({"rent_paid": "300.00", "months_rent_paid": 12}, "300.00"),
+    ({"rent_paid": "9000.00", "months_rent_paid": 12}, "574.92"),
+    ({"school_taxes_paid": "1500.00", "days_at_address": 365}, "1500.00"),
+    (
+        {
+            "school_taxes_paid": "1500.00",
+            "homeowner_credit_advance": "100.00",
+            "days_at_address": 200,
+        },
+        "721.92",
+    ),
+    (
+        {
+            "school_taxes_paid": "1500.00",
+            "homeowner_credit_advance": "2000.00",
+            "days_at_address": 365,
+        },
+        "0.00",
+    ),
+]
+
+
+def mb479_line_53(client: TestClient, **answers: Any) -> str:
+    body = compute(client, jurisdiction_code="CA-MB", include_trace=True, **answers).json()
+    (form,) = (entry for entry in body["trace"] if entry["form"] == "ca-mb/mb479")
+    (amount,) = (
+        line["amount"]
+        for line in form["lines"]
+        if line["label"] == "mb479_homeowner_renter_senior_credits_line_53"
+    )
+    assert isinstance(amount, str)
+    return amount
+
+
+@pytest.mark.parametrize(("answers", "line_53"), MB_LINE_53)
+def test_manitoba_home_answers_reach_mb479(
+    client: TestClient, answers: dict[str, Any], line_53: str
+) -> None:
+    assert mb479_line_53(client, **answers) == line_53
+
+
+def test_manitoba_home_answers_leave_the_take_home_as_it_is(client: TestClient) -> None:
+    plain = compute(client, jurisdiction_code="CA-MB").json()
+    given = compute(client, jurisdiction_code="CA-MB", **MB_HOME).json()
+    assert given["take_home"] == plain["take_home"]
+    assert given["total_deductions"] == plain["total_deductions"]
+
+
+@pytest.mark.parametrize("field", ["rent_paid", "school_taxes_paid", "homeowner_credit_advance"])
+@pytest.mark.parametrize("value", ["-1", "-0.01", "1.234", "ten", "", "1e3", " 5"])
+def test_a_manitoba_money_answer_that_is_not_dollars_and_cents_is_a_400(
+    client: TestClient, field: str, value: str
+) -> None:
+    assert compute(client, jurisdiction_code="CA-MB", **{field: value}).status_code == 400
+
+
+@pytest.mark.parametrize("field", ["rent_paid", "school_taxes_paid", "homeowner_credit_advance"])
+def test_a_manitoba_money_answer_at_the_limit_is_a_400_naming_the_field(
+    client: TestClient, field: str
+) -> None:
+    response = compute(client, jurisdiction_code="CA-MB", **{field: "1000000000000000"})
+    assert response.status_code == 400
+    assert response.json()["field"] == field
+
+
+@pytest.mark.parametrize("field", ["rent_paid", "school_taxes_paid", "homeowner_credit_advance"])
+@pytest.mark.parametrize("value", ["0", "0.00", "9000", "9000.5", "999999999999999.99"])
+def test_a_manitoba_money_answer_in_dollars_and_cents_is_taken(
+    client: TestClient, field: str, value: str
+) -> None:
+    assert compute(client, jurisdiction_code="CA-MB", **{field: value}).status_code == 200
+
+
+@pytest.mark.parametrize("field", ["rent_paid", "school_taxes_paid", "homeowner_credit_advance"])
+def test_a_manitoba_money_answer_sent_as_a_number_is_a_400(client: TestClient, field: str) -> None:
+    assert compute(client, jurisdiction_code="CA-MB", **{field: 9000}).status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("year", "days", "ok"),
+    [(2025, 0, False), (2025, 1, True), (2025, 365, True), (2025, 366, False)],
+)
+def test_days_at_address_is_one_to_the_days_in_the_year(
+    client: TestClient, year: int, days: int, ok: bool
+) -> None:
+    response = compute(client, jurisdiction_code="CA-MB", year=year, days_at_address=days)
+    assert response.status_code == (200 if ok else 400)
+    if not ok:
+        assert response.json()["field"] == "days_at_address"
+
+
+def test_months_of_rent_are_taken_by_manitoba_as_by_british_columbia(client: TestClient) -> None:
+    assert compute(client, jurisdiction_code="CA-MB", months_rent_paid=12).status_code == 200
+    assert compute(client, jurisdiction_code="CA-MB", months_rent_paid=13).status_code == 400
+
+
+@pytest.mark.parametrize(
+    "field", ["rent_paid", "school_taxes_paid", "homeowner_credit_advance", "days_at_address"]
+)
+@pytest.mark.parametrize("code", ["CA-ON", "CA-BC", "CA-NU"])
+def test_a_manitoba_answer_sent_to_another_jurisdiction_is_a_400_naming_the_field(
+    client: TestClient, code: str, field: str
+) -> None:
+    response = compute(client, jurisdiction_code=code, **{field: MB_HOME[field]})
+    assert response.status_code == 400
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["field"] == field
+    assert str(MB_HOME[field]) not in response.text
+
+
 def test_a_leap_year_has_366_days_to_live_in() -> None:
     check_answers(Answers(days_lived_in_territory=366), 2028)
+
+
+def test_a_manitoba_money_answer_is_checked_by_the_domain_too() -> None:
+    for answers in (
+        Answers(rent_paid=Decimal("-1")),
+        Answers(school_taxes_paid=Decimal("1.234")),
+        Answers(homeowner_credit_advance=Decimal("NaN")),
+        Answers(rent_paid=Decimal("1e15")),
+    ):
+        (field,) = [name for name in vars(answers) if getattr(answers, name) is not None]
+        with pytest.raises(InvalidArgumentError) as refused:
+            check_answers(answers, 2025)
+        assert refused.value.field == field
+    check_answers(Answers(rent_paid=Decimal("0"), days_at_address=365), 2025)

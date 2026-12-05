@@ -56,7 +56,7 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
     months_rent_paid: Annotated[
         int | None,
         Field(
-            description="Months of rent paid in the tax year, 0 to 12. Optional; leave it out when not asking. Taken by British Columbia only; sent to another jurisdiction it is refused.\n",
+            description="Months of rent paid in the tax year, 0 to 12. Optional; leave it out when not asking. Taken by British Columbia and Manitoba only; sent to another jurisdiction it is refused.\n",
             examples=[12],
         ),
     ] = None
@@ -65,6 +65,37 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
         Field(
             description="Days lived in the territory in the tax year, from 1 to the number of days in the year. Optional; leave it out when not asking. Taken by Yukon, Northwest Territories and Nunavut only; sent to another jurisdiction it is refused.\n",
             examples=[200],
+        ),
+    ] = None
+    rent_paid: Annotated[
+        str | None,
+        Field(
+            description="Rent paid in the tax year, in dollars with up to two decimals, 0 or more and below 1e15 (Manitoba MB479 line 30). Optional; leave it out when not asking. Taken by Manitoba only; sent to another jurisdiction it is refused.\n",
+            examples=["9000.00"],
+            pattern="^[0-9]+(\\.[0-9]{1,2})?$",
+        ),
+    ] = None
+    school_taxes_paid: Annotated[
+        str | None,
+        Field(
+            description="School taxes paid in the tax year, in dollars with up to two decimals, 0 or more and below 1e15 (Manitoba MB479 line 20). Optional; leave it out when not asking. Taken by Manitoba only; sent to another jurisdiction it is refused.\n",
+            examples=["1500.00"],
+            pattern="^[0-9]+(\\.[0-9]{1,2})?$",
+        ),
+    ] = None
+    homeowner_credit_advance: Annotated[
+        str | None,
+        Field(
+            description="Homeowners affordability tax credit advance shown on the property tax statement, in dollars with up to two decimals, 0 or more and below 1e15 (Manitoba MB479 line 21). Optional; leave it out when none was received or not asking. Taken by Manitoba only; sent to another jurisdiction it is refused.\n",
+            examples=["0.00"],
+            pattern="^[0-9]+(\\.[0-9]{1,2})?$",
+        ),
+    ] = None
+    days_at_address: Annotated[
+        int | None,
+        Field(
+            description="Days lived at the address in the tax year, from 1 to the number of days in the year (Manitoba MB479 line 24). Optional; leave it out when not asking. Taken by Manitoba only; sent to another jurisdiction it is refused.\n",
+            examples=[365],
         ),
     ] = None
 
