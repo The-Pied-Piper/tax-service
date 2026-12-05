@@ -10,11 +10,14 @@ from tax_engine.application.models.take_home import TakeHomeResult as EngineResu
 from tax_engine.application.models.take_home import TraceEntry as EngineTraceEntry
 from tax_engine.application.models.take_home import UnitDescription
 from tax_engine.application.models.take_home_request import TakeHomeRequest
+from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.adapters.outbound.tax_engine import TaxEngineDeductions
 from app.application.ports.deductions import DeductionsUnavailableError
-from app.domain.take_home import SUPPORTED_JURISDICTIONS, Rate, Unit
+from app.domain.errors import InvalidArgumentError
+from app.domain.take_home import SUPPORTED_JURISDICTIONS, Answers, Rate, Unit
 
+NO_ANSWERS = Answers()
 CAD = Unit("ca/cad", "before", "CA$", "CA$", False, False)
 MONTHS = Unit("core/months", "after", "month", "months", True, False)
 PERCENT = Unit("core/percent", "after", "%", "%", False, True)
@@ -27,8 +30,9 @@ async def calculate(
     trace: bool = False,
     code: str = "CA-ON",
     salary: int = 70000,
+    answers: Answers = NO_ANSWERS,
 ) -> Any:
-    return await calculator.calculate(code, year, Decimal(salary), language, trace)
+    return await calculator.calculate(code, year, Decimal(salary), language, trace, answers)
 
 
 async def test_70000_in_ontario() -> None:
@@ -78,8 +82,8 @@ async def test_the_marginal_rate_is_the_change_of_the_total_per_extra_dollar(
 async def test_it_asks_the_engine_once_with_the_rates_and_the_trace_flags() -> None:
     engine = RecordingEngine()
     calculator = TaxEngineDeductions(engine)
-    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", True)
-    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", False)
+    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", True, Answers())
+    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", False, Answers())
     assert [(r.include_rates, r.include_trace) for r in engine.requests] == [
         (True, True),
         (True, False),
@@ -145,7 +149,7 @@ async def test_every_supported_jurisdiction_year_and_language_works_with_the_rea
         for supported in jurisdiction.years:
             for language in jurisdiction.languages:
                 deductions = await calculator.calculate(
-                    jurisdiction.code, supported.year, Decimal(70000), language, False
+                    jurisdiction.code, supported.year, Decimal(70000), language, False, Answers()
                 )
                 assert deductions.total_deductions > deductions.income_tax > 0
                 assert deductions.average_income_tax_rate.amount > 0
@@ -191,7 +195,7 @@ async def test_what_the_engine_does_not_title_is_absent() -> None:
     entry = EngineTraceEntry(None, "", "", Decimal("1.00"), "one", None)
     trace = (EngineFormTrace("ca/t2204", None, (entry,)),)
     calculator = TaxEngineDeductions(RecordingEngine(engine_result(trace=trace)))
-    deductions = await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", True)
+    deductions = await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", True, Answers())
     (form,) = deductions.trace
     assert form.name is None
     (line,) = form.lines
@@ -208,12 +212,12 @@ async def test_a_jurisdiction_without_rates_is_the_ports_error(
     )
     calculator = TaxEngineDeductions(RecordingEngine(result))
     with pytest.raises(DeductionsUnavailableError):
-        await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False)
+        await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False, NO_ANSWERS)
 
 
 async def test_the_rates_and_unit_are_mapped_from_the_engine_answer() -> None:
     calculator = TaxEngineDeductions(RecordingEngine())
-    deductions = await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False)
+    deductions = await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False, NO_ANSWERS)
     assert deductions.average_income_tax_rate == Rate(Decimal("0.2362"), PERCENT)
     assert deductions.marginal_income_tax_rate == Rate(Decimal("0.3433"), PERCENT)
     assert deductions.unit == CAD
@@ -240,3 +244,41 @@ async def test_other_engine_failures_become_the_ports_error(error: Exception) ->
     calculator = TaxEngineDeductions(FailingEngine(error))
     with pytest.raises(DeductionsUnavailableError):
         await calculate(calculator)
+
+
+async def test_no_answers_is_the_engine_request_of_a_salary_only_calculation() -> None:
+    engine = RecordingEngine()
+    await TaxEngineDeductions(engine).calculate(
+        "CA-ON", 2025, Decimal(70000), "en", False, NO_ANSWERS
+    )
+    (request,) = engine.requests
+    assert request == TakeHomeRequest(
+        JurisdictionCode("CA-ON"), 2025, Decimal(70000), include_rates=True
+    )
+    assert request.inputs == {}
+
+
+async def test_each_answer_sets_its_engine_inputs_and_none_not_asked() -> None:
+    engine = RecordingEngine()
+    calculator = TaxEngineDeductions(engine)
+    await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False, Answers(birth_year=1950))
+    await calculator.calculate(
+        "CA-BC", 2025, Decimal(70000), "en", False, Answers(months_rent_paid=0)
+    )
+    await calculator.calculate(
+        "CA-NU", 2025, Decimal(70000), "en", False, Answers(days_lived_in_territory=200)
+    )
+    assert [dict(r.inputs) for r in engine.requests] == [
+        {"ca/birth_year": 1950},
+        {"ca-bc/bc479_renters_months_line_37": 0},
+        {"ca/t2222_line_1_days": 200, "ca/t2222_line_2_days": 200},
+    ]
+
+
+async def test_an_answer_the_engine_refuses_is_the_ports_invalid_argument_naming_the_field() -> (
+    None
+):
+    with pytest.raises(InvalidArgumentError) as refused:
+        await calculate(TaxEngineDeductions(), answers=Answers(months_rent_paid=12))
+    assert refused.value.field == "months_rent_paid"
+    assert "12" not in str(refused.value)

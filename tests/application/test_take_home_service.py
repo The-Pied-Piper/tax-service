@@ -7,6 +7,7 @@ import pytest
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
 from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import (
+    Answers,
     Deductions,
     FormTrace,
     Rate,
@@ -26,6 +27,7 @@ TRACE = (
         (TraceEntry("ex_line", "Example line", "1", Decimal("1.00"), "one", unit=CAD),),
     ),
 )
+NO_ANSWERS = Answers()
 # What a $70,000 salary pays in CA-ON 2025: income tax 11497.09, the contributions the rest.
 INCOME_TAX = "11497.09"
 TOTAL = "16531.32"
@@ -36,6 +38,7 @@ class FakeDeductions:
         self.total = Decimal(total)
         self.income_tax = Decimal(income_tax)
         self.calls: list[tuple[str, int, Decimal, str, bool]] = []
+        self.answers: list[Answers] = []
 
     async def calculate(
         self,
@@ -44,8 +47,10 @@ class FakeDeductions:
         salary: Decimal,
         language_code: str,
         with_trace: bool,
+        answers: Answers,
     ) -> Deductions:
         self.calls.append((jurisdiction_code, year, salary, language_code, with_trace))
+        self.answers.append(answers)
         return Deductions(
             self.total,
             self.income_tax,
@@ -63,9 +68,12 @@ async def compute(
     code: str = "CA-ON",
     trace: bool = False,
     language: str | None = "en",
+    answers: Answers = NO_ANSWERS,
 ) -> TakeHomeResult:
     service = TakeHomeCalculationsService(fake)
-    return await service.compute_take_home_calculation(code, year, Decimal(salary), language, trace)
+    return await service.compute_take_home_calculation(
+        code, year, Decimal(salary), language, trace, answers
+    )
 
 
 async def test_take_home_is_salary_minus_the_total_deductions() -> None:

@@ -24,18 +24,53 @@ from tax_engine.application.models.take_home import TraceEntry as EngineTraceEnt
 from tax_engine.application.models.take_home import UnitDescription
 from tax_engine.application.models.take_home_request import TakeHomeRequest
 from tax_engine.domain.errors import DomainError as EngineError
+from tax_engine.domain.errors import InvalidCompositionError
 from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.application.ports.deductions import DeductionsUnavailableError
-from app.domain.take_home import Deductions, FormTrace, Rate, TraceEntry, Unit
+from app.domain.errors import InvalidArgumentError
+from app.domain.take_home import Answers, Deductions, FormTrace, Rate, TraceEntry, Unit
 
 ENGLISH = "en"
+
+# The engine inputs each answer sets, by the answer's field name. One days answer sets both lines
+# of the northern residents deduction.
+BIRTH_YEAR = "ca/birth_year"
+MONTHS_RENT_PAID = "ca-bc/bc479_renters_months_line_37"
+DAYS_LIVED_IN_TERRITORY = ("ca/t2222_line_1_days", "ca/t2222_line_2_days")
 
 
 class TakeHome(Protocol):
     """The part of tax-engine's take-home service this adapter uses."""
 
     def compute(self, request: TakeHomeRequest) -> EngineResult: ...
+
+
+def _inputs(answers: Answers) -> dict[str, int]:
+    """The engine inputs for the answers given; one not asked has no entry."""
+    inputs: dict[str, int] = {}
+    if answers.birth_year is not None:
+        inputs[BIRTH_YEAR] = answers.birth_year
+    if answers.months_rent_paid is not None:
+        inputs[MONTHS_RENT_PAID] = answers.months_rent_paid
+    if answers.days_lived_in_territory is not None:
+        for name in DAYS_LIVED_IN_TERRITORY:
+            inputs[name] = answers.days_lived_in_territory
+    return inputs
+
+
+def _refused_field(refusal: InvalidCompositionError, answers: Answers) -> str | None:
+    """The field of an answer the engine says is not an input of the return, if it names one.
+    The engine names an input by its local name, so that is what is looked for in its message."""
+    asked = {
+        "birth_year": (answers.birth_year, (BIRTH_YEAR,)),
+        "months_rent_paid": (answers.months_rent_paid, (MONTHS_RENT_PAID,)),
+        "days_lived_in_territory": (answers.days_lived_in_territory, DAYS_LIVED_IN_TERRITORY),
+    }
+    for field, (value, names) in asked.items():
+        if value is not None and any(name.rsplit("/", 1)[-1] in str(refusal) for name in names):
+            return field
+    return None
 
 
 def _present(text: str | None) -> str | None:
@@ -96,19 +131,32 @@ class TaxEngineDeductions:
         salary: Decimal,
         language_code: str,
         with_trace: bool,
+        answers: Answers,
     ) -> Deductions:
         who = f"{jurisdiction_code} {year}"
         if language_code != ENGLISH:
             raise DeductionsUnavailableError(f"{who}: no trace text in {language_code}")
         try:
             return await asyncio.to_thread(
-                self._calculate, jurisdiction_code, year, salary, with_trace
+                self._calculate, jurisdiction_code, year, salary, with_trace, answers
             )
+        except InvalidCompositionError as exc:
+            field = _refused_field(exc, answers)
+            if field is None:
+                raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
+            raise InvalidArgumentError(
+                field, f"{field} is not taken for {jurisdiction_code}"
+            ) from exc
         except (EngineError, ArithmeticError, KeyError, TypeError, ValueError) as exc:
             raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
 
     def _calculate(
-        self, jurisdiction_code: str, year: int, salary: Decimal, with_trace: bool
+        self,
+        jurisdiction_code: str,
+        year: int,
+        salary: Decimal,
+        with_trace: bool,
+        answers: Answers,
     ) -> Deductions:
         who = f"{jurisdiction_code} {year}"
         result = self._engine.compute(
@@ -118,6 +166,7 @@ class TaxEngineDeductions:
                 salary,
                 include_rates=True,
                 include_trace=with_trace,
+                inputs=_inputs(answers),
             )
         )
         return Deductions(

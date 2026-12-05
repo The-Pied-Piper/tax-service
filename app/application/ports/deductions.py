@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Protocol
 
-from app.domain.take_home import Deductions
+from app.domain.take_home import Answers, Deductions
 
 
 class DeductionsUnavailableError(Exception):
@@ -20,10 +20,12 @@ class DeductionsCalculator(Protocol):
         salary: Decimal,
         language_code: str,
         with_trace: bool,
+        answers: Answers,
     ) -> Deductions:
         """What `salary` pays in contributions and income tax, with the explaining trace (empty
         unless `with_trace`) and the average and marginal rates, from one calculation.
 
-        Raises DeductionsUnavailableError when the language is unknown to it or the calculation
+        Raises InvalidArgumentError naming the field of an answer the jurisdiction does not take,
+        and DeductionsUnavailableError when the language is unknown to it or the calculation
         itself fails.
         """
