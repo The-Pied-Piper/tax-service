@@ -11,9 +11,11 @@ from decimal import Decimal
 from app.application.ports.deductions import DeductionsCalculator
 from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import (
+    Answers,
     SupportedJurisdiction,
     SupportedYear,
     TakeHomeResult,
+    check_answers,
     check_salary,
     find_jurisdiction,
 )
@@ -30,9 +32,11 @@ class TakeHomeCalculationsService:
         salary: Decimal,
         language_code: str | None,
         include_trace: bool,
+        answers: Answers,
     ) -> TakeHomeResult:
         check_salary(salary)
         jurisdiction, supported_year = _supported(jurisdiction_code, year)
+        check_answers(answers, year)
         language = _language(jurisdiction, language_code)
         deductions = await self._deductions.calculate(
             jurisdiction_code,
@@ -40,6 +44,7 @@ class TakeHomeCalculationsService:
             salary,
             language,
             include_trace,
+            answers,
         )
         return TakeHomeResult.of(
             salary,

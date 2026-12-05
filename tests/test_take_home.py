@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
-from app.domain.take_home import Deductions
+from app.domain.take_home import Answers, Deductions, check_answers
 from app.generated.handlers import Adapters
 from app.main import build_adapters, create_app
 from app.settings import Settings
@@ -1011,3 +1011,70 @@ def test_income_tax_is_the_total_payable_line_of_the_trace(client: TestClient, c
     (t1,) = [form for form in body["trace"] if form["form"] == "ca/t1_tax_and_credits"]
     amounts = [line["amount"] for line in t1["lines"] if line["label"] == "total_payable"]
     assert amounts == [body["income_tax"]]
+
+
+# The optional answers beside the salary, 2025, $70,000: code, answers, total taken off, take-home
+ANSWERS = [
+    ("CA-ON", {}, "16531.32", "53468.68"),
+    ("CA-ON", {"birth_year": 1950}, "12503.66", "57496.34"),
+    ("CA-ON", {"birth_year": 1955}, "15600.19", "54399.81"),
+    ("CA-BC", {"months_rent_paid": 12}, "15782.26", "54217.74"),
+    ("CA-NU", {"days_lived_in_territory": 200}, "13676.38", "56323.62"),
+    ("CA-NU", {}, "12678.13", "57321.87"),
+    ("CA-YT", {"days_lived_in_territory": 200}, "14664.24", "55335.76"),
+]
+
+
+@pytest.mark.parametrize(("code", "answers", "total", "take_home"), ANSWERS)
+def test_answers_reach_the_calculation(
+    client: TestClient, code: str, answers: dict[str, int], total: str, take_home: str
+) -> None:
+    response = compute(client, jurisdiction_code=code, **answers)
+    assert response.status_code == 200
+    assert response.json()["total_deductions"] == total
+    assert response.json()["take_home"] == take_home
+
+
+@pytest.mark.parametrize(
+    ("code", "year", "answers", "field"),
+    [
+        ("CA-ON", 2025, {"birth_year": 1899}, "birth_year"),
+        ("CA-ON", 2025, {"birth_year": 2026}, "birth_year"),
+        ("CA-BC", 2025, {"months_rent_paid": 13}, "months_rent_paid"),
+        ("CA-BC", 2025, {"months_rent_paid": -1}, "months_rent_paid"),
+        ("CA-NU", 2025, {"days_lived_in_territory": 0}, "days_lived_in_territory"),
+        ("CA-NU", 2025, {"days_lived_in_territory": 366}, "days_lived_in_territory"),
+        ("CA-NU", 2026, {"days_lived_in_territory": 366}, "days_lived_in_territory"),
+    ],
+)
+def test_an_answer_out_of_range_is_a_400_naming_the_field(
+    client: TestClient, code: str, year: int, answers: dict[str, int], field: str
+) -> None:
+    response = compute(client, jurisdiction_code=code, year=year, **answers)
+    assert response.status_code == 400
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["field"] == field
+
+
+@pytest.mark.parametrize(
+    ("code", "answers", "field"),
+    [
+        ("CA-ON", {"months_rent_paid": 12}, "months_rent_paid"),
+        ("CA-AB", {"days_lived_in_territory": 200}, "days_lived_in_territory"),
+    ],
+)
+def test_an_answer_the_jurisdiction_does_not_take_is_a_400_naming_the_field(
+    client: TestClient, code: str, answers: dict[str, int], field: str
+) -> None:
+    response = compute(client, jurisdiction_code=code, **answers)
+    assert response.status_code == 400
+    assert response.json()["field"] == field
+
+
+def test_an_answer_that_is_not_a_whole_number_is_a_400(client: TestClient) -> None:
+    assert compute(client, birth_year="1950").status_code == 400
+    assert compute(client, birth_year=1950.5).status_code == 400
+
+
+def test_a_leap_year_has_366_days_to_live_in() -> None:
+    check_answers(Answers(days_lived_in_territory=366), 2028)

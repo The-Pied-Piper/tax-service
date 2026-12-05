@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import calendar
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from app.domain.errors import InvalidArgumentError
@@ -22,6 +23,41 @@ def check_salary(salary: Decimal) -> None:
         raise InvalidArgumentError("salary", f"salary must be below {SALARY_LIMIT:,.0f}")
     if salary != salary.quantize(CENTS):
         raise InvalidArgumentError("salary", "salary must have at most two decimal places")
+
+
+FIRST_BIRTH_YEAR = 1900
+MONTHS_IN_YEAR = 12
+
+
+@dataclass(frozen=True)
+class Answers:
+    """The optional answers beside the salary; None is not asked. This service never logs them
+    (the fields are left out of repr)."""
+
+    birth_year: int | None = field(default=None, repr=False)
+    months_rent_paid: int | None = field(default=None, repr=False)
+    days_lived_in_territory: int | None = field(default=None, repr=False)
+
+
+def check_answers(answers: Answers, year: int) -> None:
+    """Refuses an answer outside its range, naming the field. Whether the jurisdiction takes it
+    at all is the calculator's to say, not this service's."""
+    if answers.birth_year is not None and not FIRST_BIRTH_YEAR <= answers.birth_year <= year:
+        raise InvalidArgumentError(
+            "birth_year", f"birth_year must be a year from {FIRST_BIRTH_YEAR} to {year}"
+        )
+    if answers.months_rent_paid is not None and not 0 <= answers.months_rent_paid <= MONTHS_IN_YEAR:
+        raise InvalidArgumentError(
+            "months_rent_paid", f"months_rent_paid must be from 0 to {MONTHS_IN_YEAR}"
+        )
+    days = 366 if calendar.isleap(year) else 365
+    if (
+        answers.days_lived_in_territory is not None
+        and not 1 <= answers.days_lived_in_territory <= days
+    ):
+        raise InvalidArgumentError(
+            "days_lived_in_territory", f"days_lived_in_territory must be from 1 to {days}"
+        )
 
 
 @dataclass(frozen=True)

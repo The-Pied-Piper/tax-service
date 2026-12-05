@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
-from app.domain.take_home import FormTrace, Rate, TakeHomeResult, TraceEntry, Unit
+from app.domain.take_home import Answers, FormTrace, Rate, TakeHomeResult, TraceEntry, Unit
 from app.generated.models import ComputeTakeHomeCalculationRequest
 
 CAD = Unit("ca/cad", "before", "CA$", "CA$", False, False)
@@ -15,6 +15,7 @@ MARGINAL = Rate(Decimal("0.2965"), PERCENT)
 class Recorder:
     def __init__(self) -> None:
         self.language: str | None = "unset"
+        self.answers = Answers()
 
     async def compute_take_home_calculation(
         self,
@@ -23,8 +24,10 @@ class Recorder:
         salary: Decimal,
         language_code: str | None,
         include_trace: bool,
+        answers: Answers,
     ) -> TakeHomeResult:
         self.language = language_code
+        self.answers = answers
         return TakeHomeResult(
             salary=salary,
             total_deductions=Decimal(0),
@@ -64,6 +67,7 @@ class Tracing:
         salary: Decimal,
         language_code: str | None,
         include_trace: bool,
+        answers: Answers,
     ) -> TakeHomeResult:
         trace = (
             FormTrace(
@@ -140,3 +144,20 @@ async def test_the_rates_go_out_as_plain_strings_with_their_unit() -> None:
             False,
         )
         assert unit.as_percentage is True
+
+
+async def test_the_answers_that_were_sent_reach_the_application_and_the_rest_are_not_asked() -> (
+    None
+):
+    recorder = Recorder()
+    adapter = TakeHomeCalculationsRequestAdapter(recorder)
+    plain = ComputeTakeHomeCalculationRequest(
+        jurisdiction_code="CA-ON", year=2025, salary="70000.00"
+    )
+    await adapter.compute_take_home_calculation(plain)
+    assert recorder.answers == Answers()
+    sent = ComputeTakeHomeCalculationRequest(
+        jurisdiction_code="CA-BC", year=2025, salary="70000.00", months_rent_paid=0
+    )
+    await adapter.compute_take_home_calculation(sent)
+    assert recorder.answers == Answers(months_rent_paid=0)

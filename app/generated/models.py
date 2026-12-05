@@ -46,6 +46,27 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
     include_trace: Annotated[bool | None, Field(description="Include the trace of every step.")] = (
         False
     )
+    birth_year: Annotated[
+        int | None,
+        Field(
+            description="Year of birth, a whole year from 1900 to the tax year. Optional; leave it out when not asking. Taken by every jurisdiction.\n",
+            examples=[1955],
+        ),
+    ] = None
+    months_rent_paid: Annotated[
+        int | None,
+        Field(
+            description="Months of rent paid in the tax year, 0 to 12. Optional; leave it out when not asking. Taken by British Columbia only; sent to another jurisdiction it is refused.\n",
+            examples=[12],
+        ),
+    ] = None
+    days_lived_in_territory: Annotated[
+        int | None,
+        Field(
+            description="Days lived in the territory in the tax year, from 1 to the number of days in the year. Optional; leave it out when not asking. Taken by Yukon, Northwest Territories and Nunavut only; sent to another jurisdiction it is refused.\n",
+            examples=[200],
+        ),
+    ] = None
 
 
 class Placement(StrEnum):

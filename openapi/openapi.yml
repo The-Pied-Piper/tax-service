@@ -134,6 +134,25 @@ components:
           type: boolean
           description: Include the trace of every step.
           default: false
+        birth_year:
+          type: integer
+          description: >
+            Year of birth, a whole year from 1900 to the tax year. Optional; leave it out when not
+            asking. Taken by every jurisdiction.
+          example: 1955
+        months_rent_paid:
+          type: integer
+          description: >
+            Months of rent paid in the tax year, 0 to 12. Optional; leave it out when not asking.
+            Taken by British Columbia only; sent to another jurisdiction it is refused.
+          example: 12
+        days_lived_in_territory:
+          type: integer
+          description: >
+            Days lived in the territory in the tax year, from 1 to the number of days in the year.
+            Optional; leave it out when not asking. Taken by Yukon, Northwest Territories and
+            Nunavut only; sent to another jurisdiction it is refused.
+          example: 200
     ComputeTakeHomeCalculationResponse:
       type: object
       required: [salary, total_deductions, income_tax, take_home, unit, average_income_tax_rate, marginal_income_tax_rate, provisional]
