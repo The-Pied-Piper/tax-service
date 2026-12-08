@@ -6,10 +6,12 @@ The inbound adapter calls this; a service in `application/services` implements i
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Protocol
 
-from app.domain.take_home import Answers, TakeHomeResult
+from app.domain.take_home import TakeHomeResult
+from app.domain.take_home_inputs import Answer
 
 
 class TakeHomeCalculationsPort(Protocol):
@@ -20,9 +22,9 @@ class TakeHomeCalculationsPort(Protocol):
         salary: Decimal,
         language_code: str | None,
         include_trace: bool,
-        answers: Answers,
+        answers: Sequence[Answer],
     ) -> TakeHomeResult:
         """Raises InvalidArgumentError for a request value the service does not support, or an
-        answer the jurisdiction does not take, and
+        answer that is not an input of the return or not written as its kind, and
         DeductionsUnavailableError when the deductions cannot be calculated."""
         ...

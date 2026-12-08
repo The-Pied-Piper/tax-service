@@ -16,57 +16,27 @@ class StatusOutput(BaseModel):
     status: Annotated[str, Field(examples=["ok"])]
 
 
-class ComputeTakeHomeCalculationRequest(BaseModel):
+class Answer(BaseModel):
     model_config = ConfigDict(
+        extra="forbid",
         populate_by_name=True,
     )
-    jurisdiction_code: Annotated[
+    name: Annotated[
         str,
         Field(
-            description="ISO 3166 code, upper case.",
-            examples=["CA-ON"],
-            pattern="^[A-Z]{2}(-[A-Z0-9]{1,3})?$",
+            description="The input's name, as the calculator lists it.",
+            examples=["ca/birth_year"],
+            max_length=200,
         ),
     ]
-    year: Annotated[int, Field(description="Tax year.", examples=[2025])]
-    salary: Annotated[
+    value: Annotated[
         str,
         Field(
-            description="Gross yearly salary, above 0 and below 1e15, up to two decimals.",
-            examples=["70000.00"],
-            pattern="^(0*[1-9][0-9]*|[0-9]+\\.[0-9]{1,2})$",
+            description="The value as text: digits for a whole number, digits with up to two decimals for an amount, a decimal number for a rate.\n",
+            examples=["1955"],
+            max_length=40,
         ),
     ]
-    language_code: Annotated[
-        str | None,
-        Field(
-            description="Language of trace and error text. Only en is supported.", examples=["en"]
-        ),
-    ] = "en"
-    include_trace: Annotated[bool | None, Field(description="Include the trace of every step.")] = (
-        False
-    )
-    birth_year: Annotated[
-        int | None,
-        Field(
-            description="Year of birth, a whole year from 1900 to the tax year. Optional; leave it out when not asking. Taken by every jurisdiction.\n",
-            examples=[1955],
-        ),
-    ] = None
-    months_rent_paid: Annotated[
-        int | None,
-        Field(
-            description="Months of rent paid in the tax year, 0 to 12. Optional; leave it out when not asking. Taken by British Columbia only; sent to another jurisdiction it is refused.\n",
-            examples=[12],
-        ),
-    ] = None
-    days_lived_in_territory: Annotated[
-        int | None,
-        Field(
-            description="Days lived in the territory in the tax year, from 1 to the number of days in the year. Optional; leave it out when not asking. Taken by Yukon, Northwest Territories and Nunavut only; sent to another jurisdiction it is refused.\n",
-            examples=[200],
-        ),
-    ] = None
 
 
 class Placement(StrEnum):
@@ -146,6 +116,46 @@ class Error(BaseModel):
         str | None,
         Field(
             description="Request field at fault, when there is one.", examples=["jurisdiction_code"]
+        ),
+    ] = None
+
+
+class ComputeTakeHomeCalculationRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    jurisdiction_code: Annotated[
+        str,
+        Field(
+            description="ISO 3166 code, upper case.",
+            examples=["CA-ON"],
+            pattern="^[A-Z]{2}(-[A-Z0-9]{1,3})?$",
+        ),
+    ]
+    year: Annotated[int, Field(description="Tax year.", examples=[2025])]
+    salary: Annotated[
+        str,
+        Field(
+            description="Gross yearly salary, above 0 and below 1e15, up to two decimals.",
+            examples=["70000.00"],
+            pattern="^(0*[1-9][0-9]*|[0-9]+\\.[0-9]{1,2})$",
+        ),
+    ]
+    language_code: Annotated[
+        str | None,
+        Field(
+            description="Language of trace and error text. Only en is supported.", examples=["en"]
+        ),
+    ] = "en"
+    include_trace: Annotated[bool | None, Field(description="Include the trace of every step.")] = (
+        False
+    )
+    answers: Annotated[
+        list[Answer] | None,
+        Field(
+            description="Answers to the optional questions beside the salary, each the name of an input of the jurisdiction's return and its value. Leave it out, or send an empty list, when not asking. A name that is not an input of the return, a name sent twice and a value not written as its input's kind are refused. Answers are never logged.\n",
+            max_length=500,
         ),
     ] = None
 

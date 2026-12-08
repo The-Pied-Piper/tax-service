@@ -10,10 +10,10 @@ from __future__ import annotations
 from decimal import Decimal
 
 from app.application.ports.take_home_calculations_port import TakeHomeCalculationsPort
-from app.domain.take_home import Answers
 from app.domain.take_home import FormTrace as DomainFormTrace
 from app.domain.take_home import Rate as DomainRate
 from app.domain.take_home import Unit as DomainUnit
+from app.domain.take_home_inputs import Answer
 from app.generated.models import (
     ComputeTakeHomeCalculationRequest,
     ComputeTakeHomeCalculationResponse,
@@ -39,11 +39,7 @@ class TakeHomeCalculationsRequestAdapter:
             salary=Decimal(body.salary),
             language_code=body.language_code if "language_code" in body.model_fields_set else None,
             include_trace=bool(body.include_trace),
-            answers=Answers(
-                birth_year=body.birth_year,
-                months_rent_paid=body.months_rent_paid,
-                days_lived_in_territory=body.days_lived_in_territory,
-            ),
+            answers=[Answer(a.name, a.value) for a in body.answers or ()],
         )
         response = ComputeTakeHomeCalculationResponse(
             salary=str(result.salary),

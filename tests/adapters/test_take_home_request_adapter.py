@@ -1,9 +1,12 @@
 """The inbound request adapter on its own: what reaches the application when a field is omitted."""
 
+from collections.abc import Sequence
 from decimal import Decimal
 
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
-from app.domain.take_home import Answers, FormTrace, Rate, TakeHomeResult, TraceEntry, Unit
+from app.domain.take_home import FormTrace, Rate, TakeHomeResult, TraceEntry, Unit
+from app.domain.take_home_inputs import Answer
+from app.generated.models import Answer as WireAnswer
 from app.generated.models import ComputeTakeHomeCalculationRequest
 
 CAD = Unit("ca/cad", "before", "CA$", "CA$", False, False)
@@ -15,7 +18,7 @@ MARGINAL = Rate(Decimal("0.2965"), PERCENT)
 class Recorder:
     def __init__(self) -> None:
         self.language: str | None = "unset"
-        self.answers = Answers()
+        self.answers: Sequence[Answer] = ()
 
     async def compute_take_home_calculation(
         self,
@@ -24,7 +27,7 @@ class Recorder:
         salary: Decimal,
         language_code: str | None,
         include_trace: bool,
-        answers: Answers,
+        answers: Sequence[Answer],
     ) -> TakeHomeResult:
         self.language = language_code
         self.answers = answers
@@ -67,7 +70,7 @@ class Tracing:
         salary: Decimal,
         language_code: str | None,
         include_trace: bool,
-        answers: Answers,
+        answers: Sequence[Answer],
     ) -> TakeHomeResult:
         trace = (
             FormTrace(
@@ -146,7 +149,7 @@ async def test_the_rates_go_out_as_plain_strings_with_their_unit() -> None:
         assert unit.as_percentage is True
 
 
-async def test_the_answers_that_were_sent_reach_the_application_and_the_rest_are_not_asked() -> (
+async def test_the_answers_that_were_sent_reach_the_application_in_order_and_none_is_empty() -> (
     None
 ):
     recorder = Recorder()
@@ -155,9 +158,18 @@ async def test_the_answers_that_were_sent_reach_the_application_and_the_rest_are
         jurisdiction_code="CA-ON", year=2025, salary="70000.00"
     )
     await adapter.compute_take_home_calculation(plain)
-    assert recorder.answers == Answers()
+    assert list(recorder.answers) == []
     sent = ComputeTakeHomeCalculationRequest(
-        jurisdiction_code="CA-BC", year=2025, salary="70000.00", months_rent_paid=0
+        jurisdiction_code="CA-BC",
+        year=2025,
+        salary="70000.00",
+        answers=[
+            WireAnswer(name="ca-bc/bc479_renters_months_line_37", value="0"),
+            WireAnswer(name="ca/birth_year", value="1950"),
+        ],
     )
     await adapter.compute_take_home_calculation(sent)
-    assert recorder.answers == Answers(months_rent_paid=0)
+    assert list(recorder.answers) == [
+        Answer("ca-bc/bc479_renters_months_line_37", "0"),
+        Answer("ca/birth_year", "1950"),
+    ]
