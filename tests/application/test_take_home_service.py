@@ -1,13 +1,14 @@
 """The take-home service against a fake deductions calculator: no HTTP, no engine."""
 
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
 import pytest
 
+from app.application.ports.take_home_inputs import InputsUnavailableError
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
 from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import (
-    Answers,
     Deductions,
     FormTrace,
     Rate,
@@ -15,6 +16,7 @@ from app.domain.take_home import (
     TraceEntry,
     Unit,
 )
+from app.domain.take_home_inputs import Answer, AnswerValue, TakeHomeInput, TakeHomeInputs
 
 CAD = Unit("ca/cad", "before", "CA$", "CA$", False, False)
 PERCENT = Unit("core/percent", "after", "%", "%", False, True)
@@ -27,7 +29,13 @@ TRACE = (
         (TraceEntry("ex_line", "Example line", "1", Decimal("1.00"), "one", unit=CAD),),
     ),
 )
-NO_ANSWERS = Answers()
+NO_ANSWERS: tuple[Answer, ...] = ()
+# A made-up list: the salary and one optional question of each kind answered here.
+SALARY = TakeHomeInput("ex/salary", "Salary", "1", "amount", CAD, optional=False)
+YEAR_OF_BIRTH = TakeHomeInput("ex/birth_year", None, None, "count", None, optional=True)
+RENT = TakeHomeInput("ex/rent", "Rent", "7", "amount", CAD, optional=True)
+NOTE = TakeHomeInput("ex/note", None, None, "text", None, optional=True)
+INPUTS = TakeHomeInputs((SALARY, YEAR_OF_BIRTH, RENT, NOTE))
 # What a $70,000 salary pays in CA-ON 2025: income tax 11497.09, the contributions the rest.
 INCOME_TAX = "11497.09"
 TOTAL = "16531.32"
@@ -38,7 +46,7 @@ class FakeDeductions:
         self.total = Decimal(total)
         self.income_tax = Decimal(income_tax)
         self.calls: list[tuple[str, int, Decimal, str, bool]] = []
-        self.answers: list[Answers] = []
+        self.answers: list[Mapping[str, AnswerValue]] = []
 
     async def calculate(
         self,
@@ -47,7 +55,7 @@ class FakeDeductions:
         salary: Decimal,
         language_code: str,
         with_trace: bool,
-        answers: Answers,
+        answers: Mapping[str, AnswerValue],
     ) -> Deductions:
         self.calls.append((jurisdiction_code, year, salary, language_code, with_trace))
         self.answers.append(answers)
@@ -61,6 +69,16 @@ class FakeDeductions:
         )
 
 
+class FakeInputs:
+    def __init__(self, inputs: TakeHomeInputs = INPUTS) -> None:
+        self.listed = inputs
+        self.asked: list[tuple[str, int]] = []
+
+    async def inputs(self, jurisdiction_code: str, year: int) -> TakeHomeInputs:
+        self.asked.append((jurisdiction_code, year))
+        return self.listed
+
+
 async def compute(
     fake: FakeDeductions,
     salary: str = "70000",
@@ -68,9 +86,10 @@ async def compute(
     code: str = "CA-ON",
     trace: bool = False,
     language: str | None = "en",
-    answers: Answers = NO_ANSWERS,
+    answers: Sequence[Answer] = NO_ANSWERS,
+    inputs: FakeInputs | None = None,
 ) -> TakeHomeResult:
-    service = TakeHomeCalculationsService(fake)
+    service = TakeHomeCalculationsService(fake, FakeInputs() if inputs is None else inputs)
     return await service.compute_take_home_calculation(
         code, year, Decimal(salary), language, trace, answers
     )
@@ -166,3 +185,70 @@ async def test_a_salary_that_is_not_plain_cents_below_the_limit_is_refused(salar
     with pytest.raises(InvalidArgumentError) as error:
         await compute(FakeDeductions(), salary=salary)
     assert error.value.field == "salary"
+
+
+async def test_the_inputs_asked_for_are_those_of_the_jurisdiction_and_year() -> None:
+    inputs = FakeInputs()
+    await compute(FakeDeductions(), code="CA-BC", year=2026, inputs=inputs)
+    assert inputs.asked == [("CA-BC", 2026)]
+
+
+async def test_answers_reach_the_calculation_as_the_kind_of_their_input() -> None:
+    fake = FakeDeductions()
+    answers = [Answer("ex/birth_year", "1950"), Answer("ex/rent", "1200.50")]
+    await compute(fake, answers=answers)
+    assert fake.answers == [{"ex/birth_year": 1950, "ex/rent": Decimal("1200.50")}]
+
+
+async def test_no_answers_is_an_empty_mapping_for_the_calculation() -> None:
+    fake = FakeDeductions()
+    await compute(fake)
+    assert fake.answers == [{}]
+
+
+async def test_an_input_added_to_the_list_is_taken_without_a_code_change() -> None:
+    listed = TakeHomeInputs(
+        (*INPUTS.inputs, TakeHomeInput("ex/new", None, None, "count", None, True))
+    )
+    fake = FakeDeductions()
+    await compute(fake, answers=[Answer("ex/new", "3")], inputs=FakeInputs(listed))
+    assert fake.answers == [{"ex/new": 3}]
+    with pytest.raises(InvalidArgumentError):
+        await compute(fake, answers=[Answer("ex/new", "3")])
+
+
+@pytest.mark.parametrize(
+    ("answers", "field"),
+    [
+        ([Answer("ex/other", "1")], "answers[0].name"),
+        ([Answer("ex/birth_year", "1"), Answer("ex/birth_year", "2")], "answers[1].name"),
+        ([Answer("ex/salary", "1")], "answers[0].name"),
+        ([Answer("ex/birth_year", "19.5")], "answers[0].value"),
+        ([Answer("ex/rent", "1.234")], "answers[0].value"),
+        ([Answer("ex/note", "x")], "answers[0].value"),
+    ],
+)
+async def test_a_wrong_answer_is_a_400_naming_the_field_before_any_calculation(
+    answers: list[Answer], field: str
+) -> None:
+    fake = FakeDeductions()
+    with pytest.raises(InvalidArgumentError) as error:
+        await compute(fake, answers=answers)
+    assert error.value.field == field
+    assert fake.calls == []
+
+
+async def test_a_refusal_never_contains_the_value() -> None:
+    with pytest.raises(InvalidArgumentError) as error:
+        await compute(FakeDeductions(), answers=[Answer("ex/birth_year", "SECRET-4321")])
+    assert "SECRET" not in str(error.value) and "4321" not in str(error.value)
+
+
+@pytest.mark.parametrize("required", [0, 2])
+async def test_a_list_without_exactly_one_required_input_is_unavailable(required: int) -> None:
+    optional = INPUTS.inputs[1:]
+    listed = TakeHomeInputs(((SALARY, SALARY) if required == 2 else ()) + optional)
+    fake = FakeDeductions()
+    with pytest.raises(InputsUnavailableError):
+        await compute(fake, inputs=FakeInputs(listed))
+    assert fake.calls == []

@@ -13,6 +13,7 @@ into the port's own errors.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Protocol
 
@@ -29,15 +30,10 @@ from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.domain.errors import InvalidArgumentError
-from app.domain.take_home import Answers, Deductions, FormTrace, Rate, TraceEntry, Unit
+from app.domain.take_home import Deductions, FormTrace, Rate, TraceEntry, Unit
+from app.domain.take_home_inputs import AnswerValue
 
 ENGLISH = "en"
-
-# The engine inputs each answer sets, by the answer's field name. One days answer sets both lines
-# of the northern residents deduction.
-BIRTH_YEAR = "ca/birth_year"
-MONTHS_RENT_PAID = "ca-bc/bc479_renters_months_line_37"
-DAYS_LIVED_IN_TERRITORY = ("ca/t2222_line_1_days", "ca/t2222_line_2_days")
 
 
 class TakeHome(Protocol):
@@ -46,33 +42,12 @@ class TakeHome(Protocol):
     def compute(self, request: TakeHomeRequest) -> EngineResult: ...
 
 
-def _inputs(answers: Answers) -> dict[str, int]:
-    """The engine inputs for the answers given; one not asked has no entry."""
-    inputs: dict[str, int] = {}
-    if answers.birth_year is not None:
-        inputs[BIRTH_YEAR] = answers.birth_year
-    if answers.months_rent_paid is not None:
-        inputs[MONTHS_RENT_PAID] = answers.months_rent_paid
-    if answers.days_lived_in_territory is not None:
-        for name in DAYS_LIVED_IN_TERRITORY:
-            inputs[name] = answers.days_lived_in_territory
-    return inputs
-
-
-ANSWER_FIELDS = ("birth_year", "months_rent_paid", "days_lived_in_territory")
-
-
-def _only(answers: Answers, field: str) -> Answers:
-    """The answers with just this one kept."""
-    return Answers(**{field: getattr(answers, field)})
-
-
 def _present(text: str | None) -> str | None:
     """The text, or None when there is none (the engine may give nothing or an empty string)."""
     return text or None
 
 
-def _unit(unit: UnitDescription) -> Unit:
+def unit_of(unit: UnitDescription) -> Unit:
     """The domain unit for the engine's unit description."""
     return Unit(
         name=unit.name,
@@ -88,7 +63,7 @@ def _rate(rate: EngineRate | None, who: str, which: str) -> Rate:
     """The domain rate; one the engine does not declare makes the deductions unavailable."""
     if rate is None:
         raise DeductionsUnavailableError(f"{who}: the engine declares no {which} rate")
-    return Rate(rate.value, _unit(rate.unit))
+    return Rate(rate.value, unit_of(rate.unit))
 
 
 def _entry(entry: EngineTraceEntry) -> TraceEntry:
@@ -99,7 +74,7 @@ def _entry(entry: EngineTraceEntry) -> TraceEntry:
         reference=_present(entry.reference),
         amount=entry.amount,
         text=entry.text,
-        unit=None if entry.unit is None else _unit(entry.unit),
+        unit=None if entry.unit is None else unit_of(entry.unit),
     )
 
 
@@ -125,7 +100,7 @@ class TaxEngineDeductions:
         salary: Decimal,
         language_code: str,
         with_trace: bool,
-        answers: Answers,
+        answers: Mapping[str, AnswerValue],
     ) -> Deductions:
         who = f"{jurisdiction_code} {year}"
         if language_code != ENGLISH:
@@ -135,30 +110,11 @@ class TaxEngineDeductions:
                 self._calculate, jurisdiction_code, year, salary, with_trace, answers
             )
         except InvalidCompositionError as exc:
-            field = await asyncio.to_thread(
-                self._refused_field, jurisdiction_code, year, salary, answers
-            )
-            if field is None:
+            if not answers:
                 raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
-            raise InvalidArgumentError(
-                field, f"{field} is not taken for {jurisdiction_code}"
-            ) from exc
+            raise InvalidArgumentError("answers", "the answers are not accepted together") from exc
         except (EngineError, ArithmeticError, KeyError, TypeError, ValueError) as exc:
             raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
-
-    def _refused_field(
-        self, jurisdiction_code: str, year: int, salary: Decimal, answers: Answers
-    ) -> str | None:
-        """The first answer given that the engine refuses on its own, found by asking again with
-        each alone, so nothing depends on how the engine words its refusal."""
-        for field in ANSWER_FIELDS:
-            if getattr(answers, field) is None:
-                continue
-            try:
-                self._calculate(jurisdiction_code, year, salary, False, _only(answers, field))
-            except InvalidCompositionError:
-                return field
-        return None
 
     def _calculate(
         self,
@@ -166,7 +122,7 @@ class TaxEngineDeductions:
         year: int,
         salary: Decimal,
         with_trace: bool,
-        answers: Answers,
+        answers: Mapping[str, AnswerValue],
     ) -> Deductions:
         who = f"{jurisdiction_code} {year}"
         result = self._engine.compute(
@@ -176,14 +132,14 @@ class TaxEngineDeductions:
                 salary,
                 include_rates=True,
                 include_trace=with_trace,
-                inputs=_inputs(answers),
+                inputs=answers,
             )
         )
         return Deductions(
             total_deductions=result.total_deductions,
             income_tax=result.income_tax,
             trace=tuple(_form(t) for t in result.trace or ()),
-            unit=_unit(result.unit),
+            unit=unit_of(result.unit),
             average_income_tax_rate=_rate(result.average_tax_rate, who, "average"),
             marginal_income_tax_rate=_rate(result.marginal_tax_rate, who, "marginal"),
         )

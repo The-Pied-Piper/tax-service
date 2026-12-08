@@ -1,5 +1,6 @@
 """The tax-engine adapter on its own: no HTTP; the real engine, or a fake one that fails."""
 
+from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any, NoReturn
 
@@ -10,14 +11,16 @@ from tax_engine.application.models.take_home import TakeHomeResult as EngineResu
 from tax_engine.application.models.take_home import TraceEntry as EngineTraceEntry
 from tax_engine.application.models.take_home import UnitDescription
 from tax_engine.application.models.take_home_request import TakeHomeRequest
+from tax_engine.domain.errors import InvalidCompositionError
 from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.adapters.outbound.tax_engine import TaxEngineDeductions
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.domain.errors import InvalidArgumentError
-from app.domain.take_home import SUPPORTED_JURISDICTIONS, Answers, Rate, Unit
+from app.domain.take_home import SUPPORTED_JURISDICTIONS, Rate, Unit
+from app.domain.take_home_inputs import AnswerValue
 
-NO_ANSWERS = Answers()
+NO_ANSWERS: dict[str, AnswerValue] = {}
 CAD = Unit("ca/cad", "before", "CA$", "CA$", False, False)
 MONTHS = Unit("core/months", "after", "month", "months", True, False)
 PERCENT = Unit("core/percent", "after", "%", "%", False, True)
@@ -30,7 +33,7 @@ async def calculate(
     trace: bool = False,
     code: str = "CA-ON",
     salary: int = 70000,
-    answers: Answers = NO_ANSWERS,
+    answers: Mapping[str, AnswerValue] = NO_ANSWERS,
 ) -> Any:
     return await calculator.calculate(code, year, Decimal(salary), language, trace, answers)
 
@@ -82,8 +85,8 @@ async def test_the_marginal_rate_is_the_change_of_the_total_per_extra_dollar(
 async def test_it_asks_the_engine_once_with_the_rates_and_the_trace_flags() -> None:
     engine = RecordingEngine()
     calculator = TaxEngineDeductions(engine)
-    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", True, Answers())
-    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", False, Answers())
+    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", True, {})
+    await calculator.calculate("CA-ON", 2025, Decimal("70000"), "en", False, {})
     assert [(r.include_rates, r.include_trace) for r in engine.requests] == [
         (True, True),
         (True, False),
@@ -149,7 +152,7 @@ async def test_every_supported_jurisdiction_year_and_language_works_with_the_rea
         for supported in jurisdiction.years:
             for language in jurisdiction.languages:
                 deductions = await calculator.calculate(
-                    jurisdiction.code, supported.year, Decimal(70000), language, False, Answers()
+                    jurisdiction.code, supported.year, Decimal(70000), language, False, {}
                 )
                 assert deductions.total_deductions > deductions.income_tax > 0
                 assert deductions.average_income_tax_rate.amount > 0
@@ -197,7 +200,7 @@ async def test_what_the_engine_does_not_title_is_absent() -> None:
     entry = EngineTraceEntry(None, "", "", Decimal("1.00"), "one", None)
     trace = (EngineFormTrace("ca/t2204", None, (entry,)),)
     calculator = TaxEngineDeductions(RecordingEngine(engine_result(trace=trace)))
-    deductions = await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", True, Answers())
+    deductions = await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", True, {})
     (form,) = deductions.trace
     assert form.name is None
     (line,) = form.lines
@@ -260,34 +263,43 @@ async def test_no_answers_is_the_engine_request_of_a_salary_only_calculation() -
     assert request.inputs == {}
 
 
-async def test_each_answer_sets_its_engine_inputs_and_none_not_asked() -> None:
+async def test_the_answers_are_the_engine_inputs_by_name() -> None:
     engine = RecordingEngine()
     calculator = TaxEngineDeductions(engine)
-    await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False, Answers(birth_year=1950))
-    await calculator.calculate(
-        "CA-BC", 2025, Decimal(70000), "en", False, Answers(months_rent_paid=0)
-    )
-    await calculator.calculate(
-        "CA-NU", 2025, Decimal(70000), "en", False, Answers(days_lived_in_territory=200)
-    )
-    assert [dict(r.inputs) for r in engine.requests] == [
-        {"ca/birth_year": 1950},
-        {"ca-bc/bc479_renters_months_line_37": 0},
-        {"ca/t2222_line_1_days": 200, "ca/t2222_line_2_days": 200},
-    ]
+    answers: dict[str, AnswerValue] = {
+        "ca/birth_year": 1950,
+        "ca/t2222_line_1_days": 200,
+        "ex/amount": Decimal("1.50"),
+    }
+    await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False, answers)
+    (request,) = engine.requests
+    assert dict(request.inputs) == answers
 
 
-async def test_an_answer_the_engine_refuses_is_the_ports_invalid_argument_naming_the_field() -> (
+async def test_the_real_engine_takes_the_answers_by_name() -> None:
+    calculator = TaxEngineDeductions()
+    ontario = await calculate(calculator, answers={"ca/birth_year": 1950})
+    assert ontario.total_deductions == Decimal("12503.66")
+    bc = await calculate(
+        calculator, code="CA-BC", answers={"ca-bc/bc479_renters_months_line_37": 12}
+    )
+    assert bc.total_deductions == Decimal("15782.26")
+    days = {"ca/t2222_line_1_days": 200, "ca/t2222_line_2_days": 200}
+    nunavut = await calculate(calculator, code="CA-NU", answers=days)
+    assert nunavut.total_deductions == Decimal("13676.38")
+
+
+async def test_answers_the_engine_refuses_are_the_ports_invalid_argument_without_the_value() -> (
     None
 ):
+    calculator = TaxEngineDeductions(FailingEngine(InvalidCompositionError("987654 refused")))
     with pytest.raises(InvalidArgumentError) as refused:
-        await calculate(TaxEngineDeductions(), answers=Answers(months_rent_paid=12))
-    assert refused.value.field == "months_rent_paid"
-    assert "12" not in str(refused.value)
+        await calculate(calculator, answers={"ca/birth_year": 987654})
+    assert refused.value.field == "answers"
+    assert "987654" not in str(refused.value)
 
 
-async def test_with_several_answers_refused_the_first_in_field_order_is_named() -> None:
-    answers = Answers(birth_year=1950, months_rent_paid=12, days_lived_in_territory=200)
-    with pytest.raises(InvalidArgumentError) as refused:
-        await calculate(TaxEngineDeductions(), code="CA-AB", answers=answers)
-    assert refused.value.field == "months_rent_paid"
+async def test_a_refusal_with_no_answers_given_is_the_ports_unavailable_error() -> None:
+    calculator = TaxEngineDeductions(FailingEngine(InvalidCompositionError("x")))
+    with pytest.raises(DeductionsUnavailableError):
+        await calculate(calculator)
