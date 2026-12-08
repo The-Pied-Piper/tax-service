@@ -3,11 +3,11 @@
 The engine decides what a take-home answer is made of: its manifests say where the income tax, each
 contribution and the two rates are read, and it sums them. This adapter only asks once (rates and
 trace included when wanted) and maps the answer into the domain: the total deductions, the income
-tax, the unit the money is in, the trace with the unit of each line, and the two rates, each with
-its own unit. A jurisdiction whose engine declares no rates makes the deductions unavailable here,
-since the API cannot answer without them yet. The engine is synchronous, so it runs on a worker
-thread here; the application only sees an async port. Everything the engine raises is translated
-into the port's own errors.
+tax, the unit the money is in, the trace with the unit of each line, the two rates, each with
+its own unit, and the two benefit lists as the engine declares them. A jurisdiction whose engine
+declares no rates makes the deductions unavailable here, since the API cannot answer without them
+yet. The engine is synchronous, so it runs on a worker thread here; the application only sees an
+async port. Everything the engine raises is translated into the port's own errors.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Protocol
 
 from tax_engine import build_take_home
+from tax_engine.application.models.take_home import Benefit as EngineBenefit
 from tax_engine.application.models.take_home import FormTrace as EngineFormTrace
 from tax_engine.application.models.take_home import Rate as EngineRate
 from tax_engine.application.models.take_home import TakeHomeResult as EngineResult
@@ -35,7 +36,7 @@ from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.domain.errors import InvalidArgumentError
-from app.domain.take_home import Deductions, FormTrace, Rate, TraceEntry, Unit
+from app.domain.take_home import Benefit, Deductions, FormTrace, Rate, TraceEntry, Unit
 from app.domain.take_home_inputs import AnswerValue
 
 ENGLISH = "en"
@@ -69,6 +70,16 @@ def _rate(rate: EngineRate | None, who: str, which: str) -> Rate:
     if rate is None:
         raise DeductionsUnavailableError(f"{who}: the engine declares no {which} rate")
     return Rate(rate.value, unit_of(rate.unit))
+
+
+def _benefit(benefit: EngineBenefit) -> Benefit:
+    """One benefit part, with the unit of its amount; no reference when the form prints none."""
+    return Benefit(
+        title=benefit.title,
+        reference=present(benefit.reference),
+        amount=benefit.amount,
+        unit=unit_of(benefit.unit),
+    )
 
 
 def _entry(entry: EngineTraceEntry) -> TraceEntry:
@@ -155,4 +166,6 @@ class TaxEngineDeductions:
             unit=unit_of(result.unit),
             average_income_tax_rate=_rate(result.average_tax_rate, who, "average"),
             marginal_income_tax_rate=_rate(result.marginal_tax_rate, who, "marginal"),
+            return_benefits=tuple(_benefit(b) for b in result.return_benefits),
+            other_benefits=tuple(_benefit(b) for b in result.other_benefits),
         )

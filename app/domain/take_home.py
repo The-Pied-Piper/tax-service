@@ -79,6 +79,18 @@ class Rate:
 
 
 @dataclass(frozen=True)
+class Benefit:
+    """One money part paid to the person, outside their pay and not counted in take-home.
+    `title` is the part's name in English and `reference` what the form prints beside it, when it
+    prints one. `amount` is 0 when the person gets nothing from this part, which is still listed."""
+
+    title: str
+    reference: str | None
+    amount: Decimal
+    unit: Unit
+
+
+@dataclass(frozen=True)
 class Deductions:
     """What the calculator took off the salary, with the steps that explain it.
 
@@ -86,7 +98,9 @@ class Deductions:
     and `income_tax` is the tax part of it: the total payable, before the total credits are
     subtracted. The calculator decides what the total is made of, not this service. `unit` is the
     one unit the money figures are in. The two rates have their own units; they include the
-    contributions and leave out credits paid at filing.
+    contributions and leave out credits paid at filing. `return_benefits` are the refundable parts
+    of the return and `other_benefits` the money paid outside it; the calculator decides what is in
+    each and lists every part, at 0 when it is nothing.
     """
 
     total_deductions: Decimal
@@ -95,6 +109,8 @@ class Deductions:
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    return_benefits: tuple[Benefit, ...]
+    other_benefits: tuple[Benefit, ...]
 
 
 @dataclass(frozen=True)
@@ -107,6 +123,8 @@ class TakeHomeResult:
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    return_benefits: tuple[Benefit, ...]
+    other_benefits: tuple[Benefit, ...]
     trace: tuple[FormTrace, ...] | None
 
     @classmethod
@@ -127,6 +145,8 @@ class TakeHomeResult:
             unit=deductions.unit,
             average_income_tax_rate=deductions.average_income_tax_rate,
             marginal_income_tax_rate=deductions.marginal_income_tax_rate,
+            return_benefits=deductions.return_benefits,
+            other_benefits=deductions.other_benefits,
             trace=trace,
         )
 

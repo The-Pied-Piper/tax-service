@@ -13,7 +13,7 @@ from app.adapters.outbound.tax_engine import TaxEngineDeductions, TaxEngineTakeH
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.application.ports.take_home_inputs import InputsUnavailableError
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
-from app.domain.take_home import Deductions
+from app.domain.take_home import SUPPORTED_JURISDICTIONS, Deductions
 from app.domain.take_home_inputs import TakeHomeInputs
 from app.generated.handlers import Adapters
 from app.main import build_adapters, create_app
@@ -64,6 +64,27 @@ def test_70000_in_ontario_2025(client: TestClient) -> None:
         "unit": CAD,
         "average_income_tax_rate": {"amount": "0.2362", "unit": PERCENT},
         "marginal_income_tax_rate": {"amount": "0.3434", "unit": PERCENT},
+        "return_benefits": [
+            {
+                "title": "Employment insurance (EI) overpayment",
+                "reference": "45000",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+            {
+                "title": "Canada workers benefit (CWB)",
+                "reference": "45300",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+            {
+                "title": "Provincial or territorial credits",
+                "reference": "47900",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+        ],
+        "other_benefits": [],
     }
 
 
@@ -1204,3 +1225,49 @@ def test_a_manitoba_money_answer_in_dollars_and_cents_is_taken(
     client: TestClient, name: str, value: str
 ) -> None:
     assert compute(client, jurisdiction_code="CA-MB", **given((name, value))).status_code == 200
+
+
+def benefits(client: TestClient, **overrides: Any) -> Any:
+    body = compute(client, **overrides).json()
+    return [(b["title"], b["reference"], b["amount"]) for b in body["return_benefits"]], [
+        (b["title"], b["reference"], b["amount"]) for b in body["other_benefits"]
+    ]
+
+
+def test_ontario_20000_lists_its_workers_benefit_and_nothing_else_paid(client: TestClient) -> None:
+    assert benefits(client, salary="20000.00") == (
+        [
+            ("Employment insurance (EI) overpayment", "45000", "0.00"),
+            ("Canada workers benefit (CWB)", "45300", "1633.00"),
+            ("Provincial or territorial credits", "47900", "0.00"),
+        ],
+        [],
+    )
+
+
+def test_the_benefit_lists_never_change_take_home(client: TestClient) -> None:
+    body = compute(client, salary="20000.00").json()
+    assert Decimal(body["salary"]) - Decimal(body["total_deductions"]) == Decimal(body["take_home"])
+
+
+def test_the_benefit_lists_are_there_without_the_trace_and_carry_the_unit(
+    client: TestClient,
+) -> None:
+    body = compute(client, salary="20000.00", include_trace=False).json()
+    assert "trace" not in body
+    assert {b["unit"]["name"] for b in body["return_benefits"]} == {"ca/cad"}
+
+
+def test_quebec_20000_lists_its_own_lines_and_the_solidarity_credit(client: TestClient) -> None:
+    returned, other = benefits(client, jurisdiction_code="CA-QC", salary="20000.00")
+    assert ("Canada workers benefit (CWB)", "45300", "2679.07") in returned
+    assert ("Tax credits respecting the work premium", "456", "584.02") in returned
+    assert other == [("Solidarity Tax Credit", None, "363.00")]
+
+
+@pytest.mark.parametrize("code", [j.code for j in SUPPORTED_JURISDICTIONS])
+def test_every_jurisdiction_lists_every_part_at_any_salary(client: TestClient, code: str) -> None:
+    low = benefits(client, jurisdiction_code=code, salary="20000.00")
+    high = benefits(client, jurisdiction_code=code, salary="500000.00")
+    assert low[0] and [part[:2] for part in low[0]] == [part[:2] for part in high[0]]
+    assert [part[:2] for part in low[1]] == [part[:2] for part in high[1]]

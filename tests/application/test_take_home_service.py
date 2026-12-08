@@ -9,6 +9,7 @@ from app.application.ports.take_home_inputs import InputsUnavailableError
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
 from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import (
+    Benefit,
     Deductions,
     FormTrace,
     Rate,
@@ -22,6 +23,7 @@ CAD = Unit("ca/cad", "before", "CA$", "CA$", False, False)
 PERCENT = Unit("core/percent", "after", "%", "%", False, True)
 AVERAGE = Rate(Decimal("0.1642"), PERCENT)
 MARGINAL = Rate(Decimal("0.2965"), PERCENT)
+BENEFIT = Benefit("Example benefit", "45300", Decimal("0.00"), CAD)
 TRACE = (
     FormTrace(
         "ex/form",
@@ -66,6 +68,8 @@ class FakeDeductions:
             unit=CAD,
             average_income_tax_rate=AVERAGE,
             marginal_income_tax_rate=MARGINAL,
+            return_benefits=(BENEFIT,),
+            other_benefits=(),
         )
 
 
@@ -108,6 +112,13 @@ async def test_income_tax_is_the_tax_part_of_the_total_on_its_own() -> None:
     result = await compute(FakeDeductions())
     assert result.income_tax == Decimal("11497.09")
     assert result.total_deductions - result.income_tax == Decimal("5034.23")
+
+
+async def test_the_benefit_lists_come_through_and_do_not_change_take_home() -> None:
+    result = await compute(FakeDeductions())
+    assert result.return_benefits == (BENEFIT,)
+    assert result.other_benefits == ()
+    assert result.take_home == Decimal("53468.68")
 
 
 async def test_provisional_follows_the_supported_year() -> None:
