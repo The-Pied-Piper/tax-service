@@ -323,3 +323,12 @@ async def test_an_engine_failure_cause_is_not_chained() -> None:
     with pytest.raises(DeductionsUnavailableError) as failed:
         await calculate(TaxEngineDeductions(FailingEngine(ValueError("987654"))))
     assert failed.value.__cause__ is None
+
+
+async def test_a_value_beyond_what_the_engine_can_take_is_a_400_not_a_failure() -> None:
+    # The real engine: an amount too large for its exact arithmetic is the caller's value.
+    calculator = TaxEngineDeductions()
+    answers: dict[str, AnswerValue] = {"ca/medical_expenses": Decimal("1" + "0" * 28)}
+    with pytest.raises(InvalidArgumentError) as refused:
+        await calculate(calculator, answers=answers)
+    assert refused.value.field == "answers"
