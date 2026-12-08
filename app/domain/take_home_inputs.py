@@ -73,7 +73,9 @@ class TakeHomeInputs:
             name_field = f"answers[{index}].name"
             found = by_name.get(answer.name)
             if found is None:
-                raise InvalidArgumentError(name_field, f"{name_field}: {answer.name} is not taken")
+                raise InvalidArgumentError(
+                    name_field, f"{name_field} is not an input of the return"
+                )
             if answer.name in required:
                 raise InvalidArgumentError(
                     name_field, f"{name_field}: {answer.name} is not an answer; send it as itself"

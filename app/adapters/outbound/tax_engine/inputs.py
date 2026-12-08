@@ -18,7 +18,7 @@ from tax_engine.application.models.take_home_inputs_request import TakeHomeInput
 from tax_engine.domain.errors import DomainError as EngineError
 from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
-from app.adapters.outbound.tax_engine.engine import unit_of
+from app.adapters.outbound.tax_engine.engine import present, unit_of
 from app.application.ports.take_home_inputs import InputsUnavailableError
 from app.domain.take_home_inputs import TakeHomeInput, TakeHomeInputs
 
@@ -33,8 +33,8 @@ def _input(engine_input: EngineInput) -> TakeHomeInput:
     """The domain input for the engine's; what the engine does not title is absent."""
     return TakeHomeInput(
         name=engine_input.name,
-        title=engine_input.title or None,
-        reference=engine_input.reference or None,
+        title=present(engine_input.title),
+        reference=present(engine_input.reference),
         kind=engine_input.kind,
         unit=None if engine_input.unit is None else unit_of(engine_input.unit),
         optional=engine_input.optional,
@@ -55,5 +55,10 @@ class TaxEngineTakeHomeInputs:
                 TakeHomeInputsRequest(JurisdictionCode(jurisdiction_code), year),
             )
         except (EngineError, ArithmeticError, KeyError, TypeError, ValueError) as exc:
-            raise InputsUnavailableError(f"{who}: {type(exc).__name__}") from exc
-        return TakeHomeInputs(tuple(_input(i) for i in listed.inputs))
+            raise InputsUnavailableError(f"{who}: {type(exc).__name__}") from None
+        inputs = TakeHomeInputs(tuple(_input(i) for i in listed.inputs))
+        if len(inputs.required) != 1:
+            # The salary has its own field and is the one required input; any other number of
+            # required inputs is not a list this service can answer for.
+            raise InputsUnavailableError(f"{who}: {len(inputs.required)} required inputs listed")
+        return inputs

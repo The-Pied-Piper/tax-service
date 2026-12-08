@@ -1098,6 +1098,13 @@ def test_a_wrong_answer_is_a_400_naming_the_field(
     assert response.json()["field"] == field
 
 
+def test_one_of_the_two_days_lines_alone_is_a_400_naming_answers(client: TestClient) -> None:
+    response = compute(client, jurisdiction_code="CA-NU", **given((DAYS[0], 200)))
+    assert response.status_code == 400
+    assert response.json()["field"] == "answers"
+    assert "200" not in response.json()["detail"]
+
+
 def test_a_refused_answer_never_echoes_its_value(client: TestClient) -> None:
     response = compute(client, **given((BIRTH_YEAR, "SECRET-5150")))
     assert response.status_code == 400

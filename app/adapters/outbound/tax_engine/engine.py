@@ -25,7 +25,8 @@ from tax_engine.application.models.take_home import TraceEntry as EngineTraceEnt
 from tax_engine.application.models.take_home import UnitDescription
 from tax_engine.application.models.take_home_request import TakeHomeRequest
 from tax_engine.domain.errors import DomainError as EngineError
-from tax_engine.domain.errors import InvalidCompositionError
+from tax_engine.domain.errors import InputBelowBoundError, InvalidCompositionError
+from tax_engine.domain.errors import ValidationError as EngineValidationError
 from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.application.ports.deductions import DeductionsUnavailableError
@@ -42,7 +43,7 @@ class TakeHome(Protocol):
     def compute(self, request: TakeHomeRequest) -> EngineResult: ...
 
 
-def _present(text: str | None) -> str | None:
+def present(text: str | None) -> str | None:
     """The text, or None when there is none (the engine may give nothing or an empty string)."""
     return text or None
 
@@ -70,8 +71,8 @@ def _entry(entry: EngineTraceEntry) -> TraceEntry:
     """One trace line, with the unit of its figure; what the engine does not title is absent."""
     return TraceEntry(
         label=entry.label,
-        name=_present(entry.name),
-        reference=_present(entry.reference),
+        name=present(entry.name),
+        reference=present(entry.reference),
         amount=entry.amount,
         text=entry.text,
         unit=None if entry.unit is None else unit_of(entry.unit),
@@ -82,7 +83,7 @@ def _form(trace: EngineFormTrace) -> FormTrace:
     """The trace of one form, with its lines in order."""
     return FormTrace(
         form=trace.form,
-        name=_present(trace.name),
+        name=present(trace.name),
         lines=tuple(_entry(line) for line in trace.lines),
     )
 
@@ -109,12 +110,13 @@ class TaxEngineDeductions:
             return await asyncio.to_thread(
                 self._calculate, jurisdiction_code, year, salary, with_trace, answers
             )
-        except InvalidCompositionError as exc:
+        except (InvalidCompositionError, EngineValidationError, InputBelowBoundError) as exc:
+            # The engine words these with the value it was given: neither text nor cause may leave.
             if not answers:
-                raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
-            raise InvalidArgumentError("answers", "the answers are not accepted together") from exc
+                raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from None
+            raise InvalidArgumentError("answers", "the answers are not accepted") from None
         except (EngineError, ArithmeticError, KeyError, TypeError, ValueError) as exc:
-            raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from exc
+            raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from None
 
     def _calculate(
         self,

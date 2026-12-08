@@ -11,7 +11,7 @@ from tax_engine.application.models.take_home import TakeHomeResult as EngineResu
 from tax_engine.application.models.take_home import TraceEntry as EngineTraceEntry
 from tax_engine.application.models.take_home import UnitDescription
 from tax_engine.application.models.take_home_request import TakeHomeRequest
-from tax_engine.domain.errors import InvalidCompositionError
+from tax_engine.domain.errors import InputAboveBoundError, InvalidCompositionError
 from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.adapters.outbound.tax_engine import TaxEngineDeductions
@@ -303,3 +303,23 @@ async def test_a_refusal_with_no_answers_given_is_the_ports_unavailable_error() 
     calculator = TaxEngineDeductions(FailingEngine(InvalidCompositionError("x")))
     with pytest.raises(DeductionsUnavailableError):
         await calculate(calculator)
+
+
+class LeakingEngine:
+    def compute(self, request: TakeHomeRequest) -> NoReturn:
+        raise InputAboveBoundError("ca/days 987654 is above 365")
+
+
+async def test_a_value_the_engine_refuses_is_a_400_and_neither_text_nor_cause_leaves() -> None:
+    calculator = TaxEngineDeductions(LeakingEngine())
+    with pytest.raises(InvalidArgumentError) as refused:
+        await calculate(calculator, answers={"ca/t2222_line_1_days": 987654})
+    assert refused.value.field == "answers"
+    assert "987654" not in str(refused.value)
+    assert refused.value.__cause__ is None and refused.value.__suppress_context__
+
+
+async def test_an_engine_failure_cause_is_not_chained() -> None:
+    with pytest.raises(DeductionsUnavailableError) as failed:
+        await calculate(TaxEngineDeductions(FailingEngine(ValueError("987654"))))
+    assert failed.value.__cause__ is None

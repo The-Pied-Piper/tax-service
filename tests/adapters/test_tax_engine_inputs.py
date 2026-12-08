@@ -56,6 +56,15 @@ async def test_an_engine_failure_becomes_the_ports_error() -> None:
         await TaxEngineTakeHomeInputs(FailingEngine()).inputs("CA-ON", 2025)
 
 
+@pytest.mark.parametrize("required", [0, 2])
+async def test_a_list_without_exactly_one_required_input_is_unavailable(required: int) -> None:
+    salary = EngineInput("ex/salary", None, None, "amount", None, False)
+    optional = EngineInput("ex/years", None, None, "count", None, True)
+    engine = FakeEngine(*([salary] * required), optional)
+    with pytest.raises(InputsUnavailableError):
+        await TaxEngineTakeHomeInputs(engine).inputs("CA-ON", 2025)
+
+
 async def test_the_real_engine_lists_the_questions_of_the_return() -> None:
     names = {i.name: i for i in (await TaxEngineTakeHomeInputs().inputs("CA-ON", 2025)).inputs}
     assert names["ca/birth_year"].optional is True
