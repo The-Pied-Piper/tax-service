@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, NoReturn
 
 import pytest
+from tax_engine.application.models.take_home import Benefit as EngineBenefit
 from tax_engine.application.models.take_home import FormTrace as EngineFormTrace
 from tax_engine.application.models.take_home import Rate as EngineRate
 from tax_engine.application.models.take_home import TakeHomeResult as EngineResult
@@ -170,6 +171,8 @@ def engine_result(
     average: EngineRate | None = AVERAGE_RATE,
     marginal: EngineRate | None = MARGINAL_RATE,
     trace: tuple[EngineFormTrace, ...] | None = None,
+    return_benefits: tuple[EngineBenefit, ...] = (),
+    other_benefits: tuple[EngineBenefit, ...] = (),
 ) -> EngineResult:
     return EngineResult(
         salary=Decimal("70000.00"),
@@ -180,8 +183,8 @@ def engine_result(
         unit=CAD_UNIT,
         average_tax_rate=average,
         marginal_tax_rate=marginal,
-        return_benefits=(),
-        other_benefits=(),
+        return_benefits=return_benefits,
+        other_benefits=other_benefits,
         trace=trace,
     )
 
@@ -205,6 +208,35 @@ async def test_what_the_engine_does_not_title_is_absent() -> None:
     assert form.name is None
     (line,) = form.lines
     assert (line.label, line.name, line.reference, line.unit) == (None, None, None, None)
+
+
+async def test_the_benefit_lists_are_mapped_in_order_with_their_unit() -> None:
+    returned = (
+        EngineBenefit("First", "45000", Decimal("0.00"), CAD_UNIT),
+        EngineBenefit("Second", "", Decimal("12.50"), CAD_UNIT),
+    )
+    other = (EngineBenefit("Other", None, Decimal("363.00"), CAD_UNIT),)
+    result = engine_result(return_benefits=returned, other_benefits=other)
+    deductions = await TaxEngineDeductions(RecordingEngine(result)).calculate(
+        "CA-ON", 2025, Decimal(70000), "en", False, {}
+    )
+    assert [(b.title, b.reference, b.amount, b.unit) for b in deductions.return_benefits] == [
+        ("First", "45000", Decimal("0.00"), CAD),
+        ("Second", None, Decimal("12.50"), CAD),
+    ]
+    assert [(b.title, b.reference, b.amount) for b in deductions.other_benefits] == [
+        ("Other", None, Decimal("363.00"))
+    ]
+
+
+async def test_ontario_20000_has_the_three_return_parts_from_the_real_engine() -> None:
+    deductions = await calculate(TaxEngineDeductions(), salary=20000)
+    assert [(b.reference, b.amount) for b in deductions.return_benefits] == [
+        ("45000", Decimal("0.00")),
+        ("45300", Decimal("1633.00")),
+        ("47900", Decimal("0.00")),
+    ]
+    assert deductions.other_benefits == ()
 
 
 @pytest.mark.parametrize(("average", "marginal"), [(None, "x"), ("x", None), (None, None)])

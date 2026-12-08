@@ -164,7 +164,7 @@ components:
           example: "1955"
     ComputeTakeHomeCalculationResponse:
       type: object
-      required: [salary, total_deductions, income_tax, take_home, unit, average_income_tax_rate, marginal_income_tax_rate, provisional]
+      required: [salary, total_deductions, income_tax, take_home, unit, average_income_tax_rate, marginal_income_tax_rate, return_benefits, other_benefits, provisional]
       properties:
         salary: {type: string, example: "70000.00"}
         total_deductions:
@@ -185,6 +185,23 @@ components:
           $ref: "#/components/schemas/Rate"
         marginal_income_tax_rate:
           $ref: "#/components/schemas/Rate"
+        return_benefits:
+          type: array
+          description: >-
+            The refundable parts of the return: money the return pays or refunds to the person, on
+            top of take-home. Every part the jurisdiction's return has is listed, at "0.00" when
+            the person gets nothing from it, so the list has the same entries for every salary.
+            Nothing here counts in total_deductions or take_home.
+          items:
+            $ref: "#/components/schemas/Benefit"
+        other_benefits:
+          type: array
+          description: >-
+            Money paid outside the return. Every part is listed, at "0.00" when it is nothing;
+            the list is empty where the calculator has none for the jurisdiction. Nothing here
+            counts in total_deductions or take_home.
+          items:
+            $ref: "#/components/schemas/Benefit"
         provisional:
           type: boolean
           description: True when the year's figures are provisional.
@@ -194,6 +211,26 @@ components:
           description: Present only when include_trace is true; one entry per form.
           items:
             $ref: "#/components/schemas/FormTrace"
+    Benefit:
+      type: object
+      description: One money part paid to the person, outside their pay.
+      required: [title, amount, unit]
+      properties:
+        title:
+          type: string
+          description: Name of the part, in English.
+          example: Canada workers benefit (CWB)
+        reference:
+          type: string
+          nullable: true
+          description: What the form prints beside the part (for example its line number); null when the form prints none.
+          example: "45300"
+        amount:
+          type: string
+          description: The amount, as a decimal string; "0.00" when the person gets nothing.
+          example: "1633.00"
+        unit:
+          $ref: "#/components/schemas/Unit"
     Rate:
       type: object
       description: >-

@@ -160,6 +160,37 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
     ] = None
 
 
+class Benefit(BaseModel):
+    """
+    One money part paid to the person, outside their pay.
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    title: Annotated[
+        str,
+        Field(
+            description="Name of the part, in English.", examples=["Canada workers benefit (CWB)"]
+        ),
+    ]
+    reference: Annotated[
+        str | None,
+        Field(
+            description="What the form prints beside the part (for example its line number); null when the form prints none.",
+            examples=["45300"],
+        ),
+    ] = None
+    amount: Annotated[
+        str,
+        Field(
+            description='The amount, as a decimal string; "0.00" when the person gets nothing.',
+            examples=["1633.00"],
+        ),
+    ]
+    unit: Unit
+
+
 class Rate(BaseModel):
     """
     A rate on the take-home basis: it counts income tax (tax cuts included), the pension plan (Canada Pension Plan, or Québec Pension Plan in Québec), Employment Insurance and, in Québec, Québec Parental Insurance Plan premiums and the Québec drug insurance premium, and leaves out credits paid at filing. It is a fraction written as a decimal string and the unit that says how to show it; when the unit is `as_percentage`, show the amount times 100 (0.2362 is 23.62%).
@@ -271,6 +302,18 @@ class ComputeTakeHomeCalculationResponse(BaseModel):
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    return_benefits: Annotated[
+        list[Benefit],
+        Field(
+            description='The refundable parts of the return: money the return pays or refunds to the person, on top of take-home. Every part the jurisdiction\'s return has is listed, at "0.00" when the person gets nothing from it, so the list has the same entries for every salary. Nothing here counts in total_deductions or take_home.'
+        ),
+    ]
+    other_benefits: Annotated[
+        list[Benefit],
+        Field(
+            description='Money paid outside the return. Every part is listed, at "0.00" when it is nothing; the list is empty where the calculator has none for the jurisdiction. Nothing here counts in total_deductions or take_home.'
+        ),
+    ]
     provisional: Annotated[
         bool, Field(description="True when the year's figures are provisional.", examples=[False])
     ]

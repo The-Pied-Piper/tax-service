@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
-from app.domain.take_home import FormTrace, Rate, TakeHomeResult, TraceEntry, Unit
+from app.domain.take_home import Benefit, FormTrace, Rate, TakeHomeResult, TraceEntry, Unit
 from app.domain.take_home_inputs import Answer
 from app.generated.models import Answer as WireAnswer
 from app.generated.models import ComputeTakeHomeCalculationRequest
@@ -40,6 +40,8 @@ class Recorder:
             unit=CAD,
             average_income_tax_rate=AVERAGE,
             marginal_income_tax_rate=MARGINAL,
+            return_benefits=(),
+            other_benefits=(),
             trace=None,
         )
 
@@ -88,6 +90,8 @@ class Tracing:
             unit=CAD,
             average_income_tax_rate=AVERAGE,
             marginal_income_tax_rate=MARGINAL,
+            return_benefits=(Benefit("Example benefit", "45300", Decimal("12.50"), CAD),),
+            other_benefits=(Benefit("Example other benefit", None, Decimal("0.00"), CAD),),
             trace=trace,
         )
 
@@ -173,3 +177,21 @@ async def test_the_answers_that_were_sent_reach_the_application_in_order_and_non
         Answer("ca-bc/bc479_renters_months_line_37", "0"),
         Answer("ca/birth_year", "1950"),
     ]
+
+
+async def test_the_benefits_go_out_with_their_unit_and_a_missing_reference_as_null() -> None:
+    request = ComputeTakeHomeCalculationRequest(
+        jurisdiction_code="CA-ON", year=2025, salary="70000.00"
+    )
+    response = await TakeHomeCalculationsRequestAdapter(Tracing()).compute_take_home_calculation(
+        request
+    )
+    (returned,) = response.return_benefits
+    assert (returned.title, returned.reference, returned.amount) == (
+        "Example benefit",
+        "45300",
+        "12.50",
+    )
+    assert returned.unit.name == "ca/cad"
+    (other,) = response.other_benefits
+    assert (other.reference, other.amount) == (None, "0.00")
