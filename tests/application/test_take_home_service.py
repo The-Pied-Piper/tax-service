@@ -23,7 +23,6 @@ CAD = Unit("ca/cad", "before", "CA$", "CA$", False, False)
 PERCENT = Unit("core/percent", "after", "%", "%", False, True)
 AVERAGE = Rate(Decimal("0.1642"), PERCENT)
 MARGINAL = Rate(Decimal("0.2965"), PERCENT)
-BENEFIT = Benefit("Example benefit", "45300", Decimal("0.00"), CAD)
 TRACE = (
     FormTrace(
         "ex/form",
@@ -49,6 +48,7 @@ class FakeDeductions:
         self.income_tax = Decimal(income_tax)
         self.calls: list[tuple[str, int, Decimal, str, bool]] = []
         self.answers: list[Mapping[str, AnswerValue]] = []
+        self.return_benefits: tuple[Benefit, ...] = ()
 
     async def calculate(
         self,
@@ -68,7 +68,7 @@ class FakeDeductions:
             unit=CAD,
             average_income_tax_rate=AVERAGE,
             marginal_income_tax_rate=MARGINAL,
-            return_benefits=(BENEFIT,),
+            return_benefits=self.return_benefits,
             other_benefits=(),
         )
 
@@ -115,10 +115,17 @@ async def test_income_tax_is_the_tax_part_of_the_total_on_its_own() -> None:
 
 
 async def test_the_benefit_lists_come_through_and_do_not_change_take_home() -> None:
-    result = await compute(FakeDeductions())
-    assert result.return_benefits == (BENEFIT,)
+    paid = Benefit("Example benefit", "45300", Decimal("1633.00"), CAD)
+    without = await compute(FakeDeductions())
+    fake = FakeDeductions()
+    fake.return_benefits = (paid,)
+    result = await compute(fake)
+    assert result.return_benefits == (paid,)
     assert result.other_benefits == ()
-    assert result.take_home == Decimal("53468.68")
+    assert (result.take_home, result.total_deductions) == (
+        without.take_home,
+        without.total_deductions,
+    )
 
 
 async def test_provisional_follows_the_supported_year() -> None:
