@@ -56,9 +56,4 @@ class TaxEngineTakeHomeInputs:
             )
         except (EngineError, ArithmeticError, KeyError, TypeError, ValueError) as exc:
             raise InputsUnavailableError(f"{who}: {type(exc).__name__}") from None
-        inputs = TakeHomeInputs(tuple(_input(i) for i in listed.inputs))
-        if len(inputs.required) != 1:
-            # The salary has its own field and is the one required input; any other number of
-            # required inputs is not a list this service can answer for.
-            raise InputsUnavailableError(f"{who}: {len(inputs.required)} required inputs listed")
-        return inputs
+        return TakeHomeInputs(tuple(_input(i) for i in listed.inputs))

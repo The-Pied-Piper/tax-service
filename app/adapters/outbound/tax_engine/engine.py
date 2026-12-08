@@ -120,7 +120,9 @@ class TaxEngineDeductions:
             InputBelowBoundError,
             CapabilityContractError,
         ) as exc:
-            # The engine words these with the value it was given: neither text nor cause may leave.
+            # Until the engine lists limits (tax-engine #2234) it is the authority on what an answer
+            # may be: its refusal of the answers is the caller's. It words these with the value it
+            # was given, so neither its text nor its cause may leave.
             if not answers:
                 raise DeductionsUnavailableError(f"{who}: {type(exc).__name__}") from None
             raise InvalidArgumentError("answers", "the answers are not accepted") from None

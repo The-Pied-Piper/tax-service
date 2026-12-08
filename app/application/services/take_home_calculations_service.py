@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from app.application.ports.deductions import DeductionsCalculator
-from app.application.ports.take_home_inputs import TakeHomeInputsSource
+from app.application.ports.take_home_inputs import InputsUnavailableError, TakeHomeInputsSource
 from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import (
     SupportedJurisdiction,
@@ -41,6 +41,12 @@ class TakeHomeCalculationsService:
         jurisdiction, supported_year = _supported(jurisdiction_code, year)
         language = _language(jurisdiction, language_code)
         listed = await self._inputs.inputs(jurisdiction_code, year)
+        if len(listed.required) != 1:
+            # The salary has its own field and is the one required input; any other number of
+            # required inputs is not a list this service can answer for.
+            raise InputsUnavailableError(
+                f"{jurisdiction_code} {year}: {len(listed.required)} required inputs listed"
+            )
         checked = listed.check(answers)
         deductions = await self._deductions.calculate(
             jurisdiction_code,

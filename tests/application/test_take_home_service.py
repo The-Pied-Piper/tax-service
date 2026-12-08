@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.application.ports.take_home_inputs import InputsUnavailableError
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
 from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import (
@@ -241,3 +242,12 @@ async def test_a_refusal_never_contains_the_value() -> None:
     with pytest.raises(InvalidArgumentError) as error:
         await compute(FakeDeductions(), answers=[Answer("ex/birth_year", "SECRET-4321")])
     assert "SECRET" not in str(error.value) and "4321" not in str(error.value)
+
+
+@pytest.mark.parametrize("required", [0, 2])
+async def test_a_list_without_exactly_one_required_input_is_unavailable(required: int) -> None:
+    listed = TakeHomeInputs(((SALARY,) * required) + INPUTS.inputs[1:])
+    fake = FakeDeductions()
+    with pytest.raises(InputsUnavailableError):
+        await compute(fake, inputs=FakeInputs(listed))
+    assert fake.calls == []

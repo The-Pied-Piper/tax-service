@@ -13,7 +13,7 @@ class InputsUnavailableError(Exception):
 
 class TakeHomeInputsSource(Protocol):
     async def inputs(self, jurisdiction_code: str, year: int) -> TakeHomeInputs:
-        """Every input of the return, each flagged optional or not; one is required (the salary).
+        """Every input of the return, each flagged optional or not.
 
         Raises InputsUnavailableError when the calculator cannot list them.
         """
