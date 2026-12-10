@@ -66,12 +66,6 @@ def test_70000_in_ontario_2025(client: TestClient) -> None:
         "marginal_income_tax_rate": {"amount": "0.3434", "unit": PERCENT},
         "return_benefits": [
             {
-                "title": "Employment insurance (EI) overpayment",
-                "reference": "45000",
-                "amount": "0.00",
-                "unit": CAD,
-            },
-            {
                 "title": "Canada workers benefit (CWB)",
                 "reference": "45300",
                 "amount": "0.00",
@@ -1237,7 +1231,6 @@ def benefits(client: TestClient, **overrides: Any) -> Any:
 def test_ontario_20000_lists_its_workers_benefit_and_nothing_else_paid(client: TestClient) -> None:
     assert benefits(client, salary="20000.00") == (
         [
-            ("Employment insurance (EI) overpayment", "45000", "0.00"),
             ("Canada workers benefit (CWB)", "45300", "1633.00"),
             ("Provincial or territorial credits", "47900", "0.00"),
         ],
