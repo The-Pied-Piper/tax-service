@@ -229,10 +229,9 @@ async def test_the_benefit_lists_are_mapped_in_order_with_their_unit() -> None:
     ]
 
 
-async def test_ontario_20000_has_the_three_return_parts_from_the_real_engine() -> None:
+async def test_ontario_20000_has_the_two_return_parts_from_the_real_engine() -> None:
     deductions = await calculate(TaxEngineDeductions(), salary=20000)
     assert [(b.reference, b.amount) for b in deductions.return_benefits] == [
-        ("45000", Decimal("0.00")),
         ("45300", Decimal("1633.00")),
         ("47900", Decimal("0.00")),
     ]

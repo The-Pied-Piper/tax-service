@@ -203,7 +203,7 @@ starlette==1.10.0
     # via connexion
 swagger-ui-bundle==1.1.0
     # via connexion
-tax-engine==0.10.0
+tax-engine==0.10.1
     # via -r requirements.in
 typeguard==4.6.0
     # via inflect
