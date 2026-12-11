@@ -38,13 +38,13 @@ click==8.5.1
     #   uvicorn
 connexion[swagger-ui,uvicorn]==3.3.0
     # via -r requirements.in
-datamodel-code-generator==0.101.0
+datamodel-code-generator==0.109.0
     # via -r tools/service_gen/requirements.in
 genson==1.4.0
     # via datamodel-code-generator
 greenlet==3.5.6
     # via sqlalchemy
-grimp==3.19
+grimp==3.20
     # via import-linter
 h11==0.16.0
     # via
@@ -54,7 +54,7 @@ httpcore==1.0.9
     # via httpx
 httptools==0.9.0
     # via uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   -r requirements-dev.in
     #   connexion
@@ -63,7 +63,7 @@ idna==3.20
     #   anyio
     #   httpx
     #   requests
-import-linter==2.16
+import-linter==2.17
     # via -r requirements-dev.in
 inflect==7.6.0
     # via datamodel-code-generator
@@ -144,7 +144,7 @@ pydantic==2.14.4
     #   pydantic-settings
 pydantic-core==2.50.5
     # via pydantic
-pydantic-settings==2.16.2
+pydantic-settings==2.16.4
     # via
     #   -r requirements.in
     #   openapi-schema-validator
@@ -195,7 +195,7 @@ ruff==0.17.6
     # via -r requirements-dev.in
 six==1.17.0
     # via rfc3339-validator
-sqlalchemy[asyncio]==2.1.8
+sqlalchemy[asyncio]==2.1.10
     # via
     #   -r requirements.in
     #   alembic
@@ -203,7 +203,7 @@ starlette==1.10.0
     # via connexion
 swagger-ui-bundle==1.1.0
     # via connexion
-tax-engine==0.8.0
+tax-engine==0.10.1
     # via -r requirements.in
 typeguard==4.6.0
     # via inflect

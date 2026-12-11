@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import calendar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 
 from app.domain.errors import InvalidArgumentError
@@ -23,41 +22,6 @@ def check_salary(salary: Decimal) -> None:
         raise InvalidArgumentError("salary", f"salary must be below {SALARY_LIMIT:,.0f}")
     if salary != salary.quantize(CENTS):
         raise InvalidArgumentError("salary", "salary must have at most two decimal places")
-
-
-FIRST_BIRTH_YEAR = 1900
-MONTHS_IN_YEAR = 12
-
-
-@dataclass(frozen=True)
-class Answers:
-    """The optional answers beside the salary; None is not asked. This service never logs them
-    (the fields are left out of repr)."""
-
-    birth_year: int | None = field(default=None, repr=False)
-    months_rent_paid: int | None = field(default=None, repr=False)
-    days_lived_in_territory: int | None = field(default=None, repr=False)
-
-
-def check_answers(answers: Answers, year: int) -> None:
-    """Refuses an answer outside its range, naming the field. Whether the jurisdiction takes it
-    at all is the calculator's to say, not this service's."""
-    if answers.birth_year is not None and not FIRST_BIRTH_YEAR <= answers.birth_year <= year:
-        raise InvalidArgumentError(
-            "birth_year", f"birth_year must be a year from {FIRST_BIRTH_YEAR} to {year}"
-        )
-    if answers.months_rent_paid is not None and not 0 <= answers.months_rent_paid <= MONTHS_IN_YEAR:
-        raise InvalidArgumentError(
-            "months_rent_paid", f"months_rent_paid must be from 0 to {MONTHS_IN_YEAR}"
-        )
-    days = 366 if calendar.isleap(year) else 365
-    if (
-        answers.days_lived_in_territory is not None
-        and not 1 <= answers.days_lived_in_territory <= days
-    ):
-        raise InvalidArgumentError(
-            "days_lived_in_territory", f"days_lived_in_territory must be from 1 to {days}"
-        )
 
 
 @dataclass(frozen=True)
@@ -115,6 +79,18 @@ class Rate:
 
 
 @dataclass(frozen=True)
+class Benefit:
+    """One money part paid to the person, outside their pay and not counted in take-home.
+    `title` is the part's name in English and `reference` what the form prints beside it, when it
+    prints one. `amount` is 0 when the person gets nothing from this part, which is still listed."""
+
+    title: str
+    reference: str | None
+    amount: Decimal
+    unit: Unit
+
+
+@dataclass(frozen=True)
 class Deductions:
     """What the calculator took off the salary, with the steps that explain it.
 
@@ -122,7 +98,9 @@ class Deductions:
     and `income_tax` is the tax part of it: the total payable, before the total credits are
     subtracted. The calculator decides what the total is made of, not this service. `unit` is the
     one unit the money figures are in. The two rates have their own units; they include the
-    contributions and leave out credits paid at filing.
+    contributions and leave out credits paid at filing. `return_benefits` are the refundable parts
+    of the return and `other_benefits` the money paid outside it; the calculator decides what is in
+    each and lists every part, at 0 when it is nothing.
     """
 
     total_deductions: Decimal
@@ -131,6 +109,8 @@ class Deductions:
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    return_benefits: tuple[Benefit, ...]
+    other_benefits: tuple[Benefit, ...]
 
 
 @dataclass(frozen=True)
@@ -143,6 +123,8 @@ class TakeHomeResult:
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    return_benefits: tuple[Benefit, ...]
+    other_benefits: tuple[Benefit, ...]
     trace: tuple[FormTrace, ...] | None
 
     @classmethod
@@ -163,6 +145,8 @@ class TakeHomeResult:
             unit=deductions.unit,
             average_income_tax_rate=deductions.average_income_tax_rate,
             marginal_income_tax_rate=deductions.marginal_income_tax_rate,
+            return_benefits=deductions.return_benefits,
+            other_benefits=deductions.other_benefits,
             trace=trace,
         )
 

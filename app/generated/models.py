@@ -16,57 +16,27 @@ class StatusOutput(BaseModel):
     status: Annotated[str, Field(examples=["ok"])]
 
 
-class ComputeTakeHomeCalculationRequest(BaseModel):
+class Answer(BaseModel):
     model_config = ConfigDict(
+        extra="forbid",
         populate_by_name=True,
     )
-    jurisdiction_code: Annotated[
+    name: Annotated[
         str,
         Field(
-            description="ISO 3166 code, upper case.",
-            examples=["CA-ON"],
-            pattern="^[A-Z]{2}(-[A-Z0-9]{1,3})?$",
+            description="The input's name, as the calculator lists it.",
+            examples=["ca/birth_year"],
+            max_length=200,
         ),
     ]
-    year: Annotated[int, Field(description="Tax year.", examples=[2025])]
-    salary: Annotated[
+    value: Annotated[
         str,
         Field(
-            description="Gross yearly salary, above 0 and below 1e15, up to two decimals.",
-            examples=["70000.00"],
-            pattern="^(0*[1-9][0-9]*|[0-9]+\\.[0-9]{1,2})$",
+            description="The value as text: digits for a whole number, digits with up to two decimals for an amount, a decimal number for a rate.\n",
+            examples=["1955"],
+            max_length=40,
         ),
     ]
-    language_code: Annotated[
-        str | None,
-        Field(
-            description="Language of trace and error text. Only en is supported.", examples=["en"]
-        ),
-    ] = "en"
-    include_trace: Annotated[bool | None, Field(description="Include the trace of every step.")] = (
-        False
-    )
-    birth_year: Annotated[
-        int | None,
-        Field(
-            description="Year of birth, a whole year from 1900 to the tax year. Optional; leave it out when not asking. Taken by every jurisdiction.\n",
-            examples=[1955],
-        ),
-    ] = None
-    months_rent_paid: Annotated[
-        int | None,
-        Field(
-            description="Months of rent paid in the tax year, 0 to 12. Optional; leave it out when not asking. Taken by British Columbia only; sent to another jurisdiction it is refused.\n",
-            examples=[12],
-        ),
-    ] = None
-    days_lived_in_territory: Annotated[
-        int | None,
-        Field(
-            description="Days lived in the territory in the tax year, from 1 to the number of days in the year. Optional; leave it out when not asking. Taken by Yukon, Northwest Territories and Nunavut only; sent to another jurisdiction it is refused.\n",
-            examples=[200],
-        ),
-    ] = None
 
 
 class Placement(StrEnum):
@@ -148,6 +118,77 @@ class Error(BaseModel):
             description="Request field at fault, when there is one.", examples=["jurisdiction_code"]
         ),
     ] = None
+
+
+class ComputeTakeHomeCalculationRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    jurisdiction_code: Annotated[
+        str,
+        Field(
+            description="ISO 3166 code, upper case.",
+            examples=["CA-ON"],
+            pattern="^[A-Z]{2}(-[A-Z0-9]{1,3})?$",
+        ),
+    ]
+    year: Annotated[int, Field(description="Tax year.", examples=[2025])]
+    salary: Annotated[
+        str,
+        Field(
+            description="Gross yearly salary, above 0 and below 1e15, up to two decimals.",
+            examples=["70000.00"],
+            pattern="^(0*[1-9][0-9]*|[0-9]+\\.[0-9]{1,2})$",
+        ),
+    ]
+    language_code: Annotated[
+        str | None,
+        Field(
+            description="Language of trace and error text. Only en is supported.", examples=["en"]
+        ),
+    ] = "en"
+    include_trace: Annotated[bool | None, Field(description="Include the trace of every step.")] = (
+        False
+    )
+    answers: Annotated[
+        list[Answer] | None,
+        Field(
+            description="Answers to the optional questions beside the salary, each the name of an input of the jurisdiction's return and its value. Leave it out, or send an empty list, when not asking. A name that is not an input of the return, a name sent twice and a value not written as its input's kind are refused. Answers are never logged.\n",
+            max_length=500,
+        ),
+    ] = None
+
+
+class Benefit(BaseModel):
+    """
+    One money part paid to the person, outside their pay.
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    title: Annotated[
+        str,
+        Field(
+            description="Name of the part, in English.", examples=["Canada workers benefit (CWB)"]
+        ),
+    ]
+    reference: Annotated[
+        str | None,
+        Field(
+            description="What the form prints beside the part (for example its line number); null when the form prints none.",
+            examples=["45300"],
+        ),
+    ] = None
+    amount: Annotated[
+        str,
+        Field(
+            description='The amount, as a decimal string; "0.00" when the person gets nothing.',
+            examples=["1633.00"],
+        ),
+    ]
+    unit: Unit
 
 
 class Rate(BaseModel):
@@ -261,6 +302,18 @@ class ComputeTakeHomeCalculationResponse(BaseModel):
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    return_benefits: Annotated[
+        list[Benefit],
+        Field(
+            description='The refundable parts of the return: money the return pays or refunds to the person, on top of take-home. Every part the jurisdiction\'s return has is listed, at "0.00" when the person gets nothing from it, so the list has the same entries for every salary. Nothing here counts in total_deductions or take_home.'
+        ),
+    ]
+    other_benefits: Annotated[
+        list[Benefit],
+        Field(
+            description='Money paid outside the return. Every part is listed, at "0.00" when it is nothing; the list is empty where the calculator has none for the jurisdiction. Nothing here counts in total_deductions or take_home.'
+        ),
+    ]
     provisional: Annotated[
         bool, Field(description="True when the year's figures are provisional.", examples=[False])
     ]

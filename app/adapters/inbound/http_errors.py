@@ -16,6 +16,7 @@ from pydantic import ValidationError as PydanticValidationError
 from app.adapters.inbound.invalid_request import InvalidRequestError
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.application.ports.health import NotReadyError
+from app.application.ports.take_home_inputs import InputsUnavailableError
 from app.domain.errors import (
     ConflictError,
     DomainError,
@@ -42,6 +43,7 @@ def register_error_handlers(app: AsyncApp) -> None:
     app.add_error_handler(PydanticValidationError, _bad_request)
     app.add_error_handler(NotReadyError, _not_ready)
     app.add_error_handler(DeductionsUnavailableError, _deductions_unavailable)
+    app.add_error_handler(InputsUnavailableError, _deductions_unavailable)
     app.add_error_handler(NotImplementedError, _not_implemented)
 
 
