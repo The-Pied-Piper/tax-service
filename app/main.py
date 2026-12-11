@@ -23,7 +23,7 @@ from app.adapters.inbound.jurisdictions_adapter import JurisdictionsRequestAdapt
 from app.adapters.inbound.status_adapter import StatusRequestAdapter
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
 from app.adapters.outbound.db import create_engine
-from app.adapters.outbound.tax_engine import TaxEngineDeductions
+from app.adapters.outbound.tax_engine import TaxEngineDeductions, TaxEngineTakeHomeInputs
 from app.application.services.jurisdictions_service import JurisdictionsService
 from app.application.services.status_service import StatusService
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
@@ -45,7 +45,7 @@ def build_adapters(settings: Settings, engine: AsyncEngine) -> Adapters:
         jurisdictions=JurisdictionsRequestAdapter(JurisdictionsService()),
         status=StatusRequestAdapter(StatusService(probes=())),
         take_home_calculations=TakeHomeCalculationsRequestAdapter(
-            TakeHomeCalculationsService(TaxEngineDeductions())
+            TakeHomeCalculationsService(TaxEngineDeductions(), TaxEngineTakeHomeInputs())
         ),
     )
 

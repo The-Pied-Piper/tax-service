@@ -9,9 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.testclient import TestClient
 
 from app.adapters.inbound.take_home_calculations_adapter import TakeHomeCalculationsRequestAdapter
+from app.adapters.outbound.tax_engine import TaxEngineDeductions, TaxEngineTakeHomeInputs
 from app.application.ports.deductions import DeductionsUnavailableError
+from app.application.ports.take_home_inputs import InputsUnavailableError
 from app.application.services.take_home_calculations_service import TakeHomeCalculationsService
-from app.domain.take_home import Answers, Deductions, check_answers
+from app.domain.take_home import SUPPORTED_JURISDICTIONS, Deductions
+from app.domain.take_home_inputs import TakeHomeInputs
 from app.generated.handlers import Adapters
 from app.main import build_adapters, create_app
 from app.settings import Settings
@@ -61,6 +64,21 @@ def test_70000_in_ontario_2025(client: TestClient) -> None:
         "unit": CAD,
         "average_income_tax_rate": {"amount": "0.2362", "unit": PERCENT},
         "marginal_income_tax_rate": {"amount": "0.3434", "unit": PERCENT},
+        "return_benefits": [
+            {
+                "title": "Canada workers benefit (CWB)",
+                "reference": "45300",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+            {
+                "title": "Provincial or territorial credits",
+                "reference": "47900",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+        ],
+        "other_benefits": [],
     }
 
 
@@ -311,7 +329,7 @@ def test_a_failed_calculation_is_a_500_problem() -> None:
         return replace(
             build_adapters(settings, engine),
             take_home_calculations=TakeHomeCalculationsRequestAdapter(
-                TakeHomeCalculationsService(Failing())
+                TakeHomeCalculationsService(Failing(), TaxEngineTakeHomeInputs())
             ),
         )
 
@@ -320,6 +338,24 @@ def test_a_failed_calculation_is_a_500_problem() -> None:
     assert response.status_code == 500
     assert response.json()["title"] == "Calculation failed"
     assert "KeyError" not in response.json()["detail"]
+
+
+def test_inputs_that_cannot_be_listed_are_a_500_problem() -> None:
+    class NoInputs:
+        async def inputs(self, jurisdiction_code: str, year: int) -> TakeHomeInputs:
+            raise InputsUnavailableError("CA-ON 2025: NotFoundError")
+
+    def build(settings: Settings, engine: AsyncEngine) -> Adapters:
+        return replace(
+            build_adapters(settings, engine),
+            take_home_calculations=TakeHomeCalculationsRequestAdapter(
+                TakeHomeCalculationsService(TaxEngineDeductions(), NoInputs())
+            ),
+        )
+
+    response = compute(create_app(Settings(), build).test_client())
+    assert response.status_code == 500
+    assert "NotFoundError" not in response.json()["detail"]
 
 
 def test_the_first_unsupported_value_is_the_one_named(client: TestClient) -> None:
@@ -1013,68 +1049,218 @@ def test_income_tax_is_the_total_payable_line_of_the_trace(client: TestClient, c
     assert amounts == [body["income_tax"]]
 
 
+BIRTH_YEAR = "ca/birth_year"
+BC_RENT_MONTHS = "ca-bc/bc479_renters_months_line_37"
+DAYS = ("ca/t2222_line_1_days", "ca/t2222_line_2_days")
+MB479 = "ca-mb/mb479_"
+MB_RENT_PAID = f"{MB479}rent_paid_line_30"
+MB_MONTHS_RENTED = f"{MB479}months_rented_line_37"
+MB_SCHOOL_TAXES = f"{MB479}school_taxes_line_20"
+MB_HOMEOWNERS_ADVANCE = f"{MB479}homeowners_advance_line_21"
+MB_DAYS_AT_ADDRESS = f"{MB479}days_at_address_line_24"
+
+
+def given(*pairs: tuple[str, str | int]) -> dict[str, list[dict[str, str]]]:
+    return {"answers": [{"name": name, "value": str(value)} for name, value in pairs]}
+
+
 # The optional answers beside the salary, 2025, $70,000: code, answers, total taken off, take-home
 ANSWERS = [
-    ("CA-ON", {}, "16531.32", "53468.68"),
-    ("CA-ON", {"birth_year": 1950}, "12503.66", "57496.34"),
-    ("CA-ON", {"birth_year": 1955}, "15600.19", "54399.81"),
-    ("CA-BC", {"months_rent_paid": 12}, "15782.26", "54217.74"),
-    ("CA-NU", {"days_lived_in_territory": 200}, "13676.38", "56323.62"),
-    ("CA-NU", {}, "12678.13", "57321.87"),
-    ("CA-YT", {"days_lived_in_territory": 200}, "14664.24", "55335.76"),
+    ("CA-ON", [], "16531.32", "53468.68"),
+    ("CA-ON", [(BIRTH_YEAR, 1950)], "12503.66", "57496.34"),
+    ("CA-ON", [(BIRTH_YEAR, 1955)], "15600.19", "54399.81"),
+    ("CA-BC", [(BC_RENT_MONTHS, 12)], "15782.26", "54217.74"),
+    ("CA-NU", [(DAYS[0], 200), (DAYS[1], 200)], "13676.38", "56323.62"),
+    ("CA-NU", [], "12678.13", "57321.87"),
+    ("CA-YT", [(DAYS[0], 200), (DAYS[1], 200)], "14664.24", "55335.76"),
 ]
 
 
-@pytest.mark.parametrize(("code", "answers", "total", "take_home"), ANSWERS)
+@pytest.mark.parametrize(("code", "pairs", "total", "take_home"), ANSWERS)
 def test_answers_reach_the_calculation(
-    client: TestClient, code: str, answers: dict[str, int], total: str, take_home: str
+    client: TestClient, code: str, pairs: list[tuple[str, int]], total: str, take_home: str
 ) -> None:
-    response = compute(client, jurisdiction_code=code, **answers)
+    response = compute(client, jurisdiction_code=code, **given(*pairs))
     assert response.status_code == 200
     assert response.json()["total_deductions"] == total
     assert response.json()["take_home"] == take_home
 
 
+def test_an_empty_answers_list_is_the_same_as_none(client: TestClient) -> None:
+    assert compute(client, answers=[]).json() == compute(client).json()
+
+
 @pytest.mark.parametrize(
-    ("code", "year", "answers", "field"),
+    ("code", "body", "field"),
     [
-        ("CA-ON", 2025, {"birth_year": 1899}, "birth_year"),
-        ("CA-ON", 2025, {"birth_year": 2026}, "birth_year"),
-        ("CA-BC", 2025, {"months_rent_paid": 13}, "months_rent_paid"),
-        ("CA-BC", 2025, {"months_rent_paid": -1}, "months_rent_paid"),
-        ("CA-NU", 2025, {"days_lived_in_territory": 0}, "days_lived_in_territory"),
-        ("CA-NU", 2025, {"days_lived_in_territory": 366}, "days_lived_in_territory"),
-        ("CA-NU", 2026, {"days_lived_in_territory": 366}, "days_lived_in_territory"),
+        ("CA-ON", given((BC_RENT_MONTHS, 12)), "answers[0].name"),
+        ("CA-AB", given((DAYS[0], 200)), "answers[0].name"),
+        ("CA-ON", given((BIRTH_YEAR, 1950), ("ca/nonsense", 1)), "answers[1].name"),
+        ("CA-ON", given((BIRTH_YEAR, 1950), (BIRTH_YEAR, 1951)), "answers[1].name"),
+        ("CA-ON", given(("ca/employment_income", 1)), "answers[0].name"),
+        ("CA-ON", given((BIRTH_YEAR, "19.5")), "answers[0].value"),
+        ("CA-ON", given((BIRTH_YEAR, "-1")), "answers[0].value"),
+        ("CA-ON", given((BIRTH_YEAR, "")), "answers[0].value"),
+        ("CA-ON", given(("ca/medical_expenses", "1.234")), "answers[0].value"),
     ],
 )
-def test_an_answer_out_of_range_is_a_400_naming_the_field(
-    client: TestClient, code: str, year: int, answers: dict[str, int], field: str
+def test_a_wrong_answer_is_a_400_naming_the_field(
+    client: TestClient, code: str, body: dict[str, Any], field: str
 ) -> None:
-    response = compute(client, jurisdiction_code=code, year=year, **answers)
+    response = compute(client, jurisdiction_code=code, **body)
     assert response.status_code == 400
     assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["field"] == field
 
 
+def test_one_of_the_two_days_lines_alone_is_a_400_naming_answers(client: TestClient) -> None:
+    response = compute(client, jurisdiction_code="CA-NU", **given((DAYS[0], 200)))
+    assert response.status_code == 400
+    assert response.json()["field"] == "answers"
+    assert "200" not in response.json()["detail"]
+
+
+def test_a_refused_answer_never_echoes_its_value(client: TestClient) -> None:
+    response = compute(client, **given((BIRTH_YEAR, "SECRET-5150")))
+    assert response.status_code == 400
+    assert "SECRET" not in response.text and "5150" not in response.text
+
+
 @pytest.mark.parametrize(
-    ("code", "answers", "field"),
+    "body",
     [
-        ("CA-ON", {"months_rent_paid": 12}, "months_rent_paid"),
-        ("CA-AB", {"days_lived_in_territory": 200}, "days_lived_in_territory"),
+        {"answers": {"ca/birth_year": "1950"}},
+        {"answers": [{"name": "ca/birth_year", "value": 1950}]},
+        {"answers": [{"name": "ca/birth_year"}]},
+        {"answers": [{"value": "1950"}]},
+        {"answers": [{"name": "ca/birth_year", "value": "1950", "extra": "x"}]},
+        {"answers": [{"name": "x", "value": "1"}] * 501},
+        {"birth_year": 1950},
     ],
 )
-def test_an_answer_the_jurisdiction_does_not_take_is_a_400_naming_the_field(
-    client: TestClient, code: str, answers: dict[str, int], field: str
+def test_an_answers_list_of_the_wrong_shape_is_a_400(
+    client: TestClient, body: dict[str, Any]
 ) -> None:
-    response = compute(client, jurisdiction_code=code, **answers)
+    assert compute(client, **body).status_code == 400
+
+
+# Manitoba's home answers, 2025, $70,000: the answers and MB479 line 53 (the homeowners, renters and
+# seniors credits together, which the return lists apart from the take-home).
+MB_HOME: list[tuple[str, str | int]] = [
+    (MB_RENT_PAID, "9000.00"),
+    (MB_MONTHS_RENTED, 12),
+    (MB_SCHOOL_TAXES, "1500.00"),
+    (MB_HOMEOWNERS_ADVANCE, "100.00"),
+    (MB_DAYS_AT_ADDRESS, 200),
+]
+MB_LINE_53 = [
+    ([], "0.00"),
+    ([(MB_RENT_PAID, "300.00"), (MB_MONTHS_RENTED, 12)], "300.00"),
+    ([(MB_RENT_PAID, "9000.00"), (MB_MONTHS_RENTED, 12)], "574.92"),
+    ([(MB_SCHOOL_TAXES, "1500.00"), (MB_DAYS_AT_ADDRESS, 365)], "1500.00"),
+    (
+        [
+            (MB_SCHOOL_TAXES, "1500.00"),
+            (MB_HOMEOWNERS_ADVANCE, "100.00"),
+            (MB_DAYS_AT_ADDRESS, 200),
+        ],
+        "721.92",
+    ),
+    (
+        [
+            (MB_SCHOOL_TAXES, "1500.00"),
+            (MB_HOMEOWNERS_ADVANCE, "2000.00"),
+            (MB_DAYS_AT_ADDRESS, 365),
+        ],
+        "0.00",
+    ),
+]
+
+
+def mb479_line_53(client: TestClient, *pairs: tuple[str, str | int]) -> str:
+    body = compute(client, jurisdiction_code="CA-MB", include_trace=True, **given(*pairs)).json()
+    (form,) = (entry for entry in body["trace"] if entry["form"] == "ca-mb/mb479")
+    (amount,) = (
+        line["amount"]
+        for line in form["lines"]
+        if line["label"] == "mb479_homeowner_renter_senior_credits_line_53"
+    )
+    assert isinstance(amount, str)
+    return amount
+
+
+@pytest.mark.parametrize(("pairs", "line_53"), MB_LINE_53)
+def test_manitoba_home_answers_reach_mb479(
+    client: TestClient, pairs: list[tuple[str, str | int]], line_53: str
+) -> None:
+    assert mb479_line_53(client, *pairs) == line_53
+
+
+def test_manitoba_home_answers_leave_the_take_home_as_it_is(client: TestClient) -> None:
+    plain = compute(client, jurisdiction_code="CA-MB").json()
+    answered = compute(client, jurisdiction_code="CA-MB", **given(*MB_HOME)).json()
+    assert answered["take_home"] == plain["take_home"]
+    assert answered["total_deductions"] == plain["total_deductions"]
+
+
+@pytest.mark.parametrize("name", [MB_RENT_PAID, MB_SCHOOL_TAXES, MB_HOMEOWNERS_ADVANCE])
+@pytest.mark.parametrize("value", ["-1", "-0.01", "1.234", "ten", "", "1e3", " 5"])
+def test_a_manitoba_money_answer_that_is_not_dollars_and_cents_is_a_400(
+    client: TestClient, name: str, value: str
+) -> None:
+    response = compute(client, jurisdiction_code="CA-MB", **given((name, value)))
     assert response.status_code == 400
-    assert response.json()["field"] == field
+    assert response.json()["field"] == "answers[0].value"
 
 
-def test_an_answer_that_is_not_a_whole_number_is_a_400(client: TestClient) -> None:
-    assert compute(client, birth_year="1950").status_code == 400
-    assert compute(client, birth_year=1950.5).status_code == 400
+@pytest.mark.parametrize("name", [MB_RENT_PAID, MB_SCHOOL_TAXES, MB_HOMEOWNERS_ADVANCE])
+@pytest.mark.parametrize("value", ["0", "0.00", "9000", "9000.5"])
+def test_a_manitoba_money_answer_in_dollars_and_cents_is_taken(
+    client: TestClient, name: str, value: str
+) -> None:
+    assert compute(client, jurisdiction_code="CA-MB", **given((name, value))).status_code == 200
 
 
-def test_a_leap_year_has_366_days_to_live_in() -> None:
-    check_answers(Answers(days_lived_in_territory=366), 2028)
+def benefits(client: TestClient, **overrides: Any) -> Any:
+    body = compute(client, **overrides).json()
+    return [(b["title"], b["reference"], b["amount"]) for b in body["return_benefits"]], [
+        (b["title"], b["reference"], b["amount"]) for b in body["other_benefits"]
+    ]
+
+
+def test_ontario_20000_lists_its_workers_benefit_and_nothing_else_paid(client: TestClient) -> None:
+    assert benefits(client, salary="20000.00") == (
+        [
+            ("Canada workers benefit (CWB)", "45300", "1633.00"),
+            ("Provincial or territorial credits", "47900", "0.00"),
+        ],
+        [],
+    )
+
+
+def test_the_benefit_lists_never_change_take_home(client: TestClient) -> None:
+    body = compute(client, salary="20000.00").json()
+    assert Decimal(body["salary"]) - Decimal(body["total_deductions"]) == Decimal(body["take_home"])
+
+
+def test_the_benefit_lists_are_there_without_the_trace_and_carry_the_unit(
+    client: TestClient,
+) -> None:
+    body = compute(client, salary="20000.00", include_trace=False).json()
+    assert "trace" not in body
+    assert {b["unit"]["name"] for b in body["return_benefits"]} == {"ca/cad"}
+
+
+def test_quebec_20000_lists_its_own_lines_and_the_solidarity_credit(client: TestClient) -> None:
+    returned, other = benefits(client, jurisdiction_code="CA-QC", salary="20000.00")
+    assert ("Canada workers benefit (CWB)", "45300", "2679.07") in returned
+    assert ("Tax credits respecting the work premium", "456", "584.02") in returned
+    assert other == [("Solidarity Tax Credit", None, "363.00")]
+
+
+@pytest.mark.parametrize("code", [j.code for j in SUPPORTED_JURISDICTIONS])
+def test_every_jurisdiction_lists_every_part_at_any_salary(client: TestClient, code: str) -> None:
+    low = benefits(client, jurisdiction_code=code, salary="20000.00")
+    high = benefits(client, jurisdiction_code=code, salary="500000.00")
+    assert low[0] and [part[:2] for part in low[0]] == [part[:2] for part in high[0]]
+    assert [part[:2] for part in low[1]] == [part[:2] for part in high[1]]
