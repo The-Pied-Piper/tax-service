@@ -191,7 +191,7 @@ rpds-py==2026.9.1
     # via
     #   jsonschema
     #   referencing
-ruff==0.17.6
+ruff==0.17.7
     # via -r requirements-dev.in
 six==1.17.0
     # via rfc3339-validator
