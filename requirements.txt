@@ -26,7 +26,7 @@ charset-normalizer==3.5.2
     # via requests
 click==8.5.1
     # via uvicorn
-connexion[swagger-ui,uvicorn]==3.3.0
+connexion[swagger-ui,uvicorn]==3.4.0
     # via -r requirements.in
 greenlet==3.5.6
     # via sqlalchemy
@@ -83,6 +83,7 @@ pyyaml==6.0.4
     #   uvicorn
 referencing==0.37.0
     # via
+    #   connexion
     #   jsonschema
     #   jsonschema-specifications
 requests==2.34.2
@@ -104,7 +105,6 @@ tax-engine==0.10.1
 typing-extensions==4.16.0
     # via
     #   alembic
-    #   connexion
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
