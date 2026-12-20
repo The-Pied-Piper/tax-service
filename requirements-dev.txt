@@ -94,7 +94,7 @@ jsonschema-specifications==2025.9.1
     #   openapi-schema-validator
 lazy-object-proxy==1.13.0
     # via openapi-spec-validator
-librt==0.16.0
+librt==0.17.0
     # via mypy
 mako==1.4.3
     # via alembic
@@ -111,11 +111,12 @@ more-itertools==11.2.1
     # via
     #   inflect
     #   jaraco-functools
-mypy==2.4.1
+mypy==2.5.0
     # via -r requirements-dev.in
 mypy-extensions==1.2.0
     # via
     #   black
+    #   librt
     #   mypy
 openapi-schema-validator==0.9.0
     # via openapi-spec-validator
