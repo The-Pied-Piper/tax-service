@@ -72,6 +72,12 @@ def test_70000_in_ontario_2025(client: TestClient) -> None:
                 "unit": CAD,
             },
             {
+                "title": "Refundable medical expense supplement",
+                "reference": "45200",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+            {
                 "title": "Provincial or territorial credits",
                 "reference": "47900",
                 "amount": "0.00",
@@ -152,17 +158,18 @@ def test_every_trace_form_has_a_display_name(client: TestClient) -> None:
     names = {entry["form"]: entry["name"] for entry in trace}
     assert names["ca/schedule_8"].startswith("Schedule 8")
     assert names["ca-on/on428"] == "Form ON428: Ontario Tax"
+    assert names["ca-on/on428_tax"] == "Form ON428: Ontario Tax"
     lines = {
         line["label"]: line.get("name")
         for entry in trace
-        if entry["form"] == "ca-on/on428"
+        if entry["form"] == "ca-on/on428_tax"
         for line in entry["lines"]
     }
     assert lines["on428_surtax_total_line_68"] == "Ontario surtax"
     references = {
         line["label"]: line.get("reference")
         for entry in trace
-        if entry["form"] == "ca-on/on428"
+        if entry["form"] == "ca-on/on428_tax"
         for line in entry["lines"]
     }
     assert references["on428_surtax_total_line_68"] == "68"
@@ -1164,7 +1171,7 @@ MB_LINE_53 = [
             (MB_HOMEOWNERS_ADVANCE, "100.00"),
             (MB_DAYS_AT_ADDRESS, 200),
         ],
-        "721.92",
+        "725.00",
     ),
     (
         [
@@ -1232,6 +1239,7 @@ def test_ontario_20000_lists_its_workers_benefit_and_nothing_else_paid(client: T
     assert benefits(client, salary="20000.00") == (
         [
             ("Canada workers benefit (CWB)", "45300", "1633.00"),
+            ("Refundable medical expense supplement", "45200", "0.00"),
             ("Provincial or territorial credits", "47900", "0.00"),
         ],
         [],

@@ -142,7 +142,8 @@ async def test_sentences_name_figures_the_way_the_form_prints_them() -> None:
     (sheet,) = (form for form in deductions.trace if form.form == "ca/schedule_6")
     (line,) = (line for line in sheet.lines if line.label == "cwb_reduction_line_27")
     assert (
-        line.text == "15% of line 25 (CA$42480.00) gives CA$6372.00 (rounded to the nearest cent)."
+        line.text
+        == "Line 26 (15%) of line 25 (CA$42480.00) gives CA$6372.00 (rounded to the nearest cent)."
     )
 
 
@@ -229,10 +230,11 @@ async def test_the_benefit_lists_are_mapped_in_order_with_their_unit() -> None:
     ]
 
 
-async def test_ontario_20000_has_the_two_return_parts_from_the_real_engine() -> None:
+async def test_ontario_20000_has_the_three_return_parts_from_the_real_engine() -> None:
     deductions = await calculate(TaxEngineDeductions(), salary=20000)
     assert [(b.reference, b.amount) for b in deductions.return_benefits] == [
         ("45300", Decimal("1633.00")),
+        ("45200", Decimal("0.00")),
         ("47900", Decimal("0.00")),
     ]
     assert deductions.other_benefits == ()
