@@ -2,7 +2,7 @@
 -r tools/service_gen/requirements.in
 httpx>=0.29.0
 import-linter>=2.17
-mypy>=1.11
+mypy>=2.5.0
 openapi-spec-validator>=0.7
 pytest>=8.3
 pytest-asyncio>=1.5.0
