@@ -247,6 +247,29 @@ async def test_the_savings_are_mapped_in_order_with_their_unit() -> None:
     ]
 
 
+async def test_every_jurisdiction_lists_its_savings_at_zero_with_none_given() -> None:
+    for jurisdiction in SUPPORTED_JURISDICTIONS:
+        deductions = await calculate(TaxEngineDeductions(), code=jurisdiction.code)
+        assert deductions.savings
+        assert {b.amount for b in deductions.savings} == {Decimal(0)}
+        assert deductions.total_savings == Decimal(0)
+
+
+async def test_ontario_savings_answers_come_from_the_real_engine_with_their_total() -> None:
+    deductions = await calculate(
+        TaxEngineDeductions(),
+        answers={
+            "ca/rrsp_contributions_march_to_december": Decimal("5000.00"),
+            "ca/fhsa_contributions_in_2025": Decimal("2000.00"),
+        },
+    )
+    assert [(b.reference, b.amount) for b in deductions.savings] == [
+        ("4", Decimal("5000.00")),
+        ("1", Decimal("2000.00")),
+    ]
+    assert deductions.total_savings == Decimal("7000.00")
+
+
 async def test_ontario_20000_has_the_three_return_parts_from_the_real_engine() -> None:
     deductions = await calculate(TaxEngineDeductions(), salary=20000)
     assert [(b.reference, b.amount) for b in deductions.return_benefits] == [

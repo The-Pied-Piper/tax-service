@@ -74,7 +74,7 @@ paths:
       description: >
         Computes take-home pay for a single filer from a gross yearly salary.
         Nothing is stored. Take-home is the salary minus total deductions
-        (contributions and tax).
+        (contributions and tax) and minus the money put aside as savings.
       operationId: computeTakeHomeCalculation
       requestBody:
         required: true

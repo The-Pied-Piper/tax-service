@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from app.domain.errors import InvalidArgumentError
 
@@ -80,7 +80,8 @@ class Rate:
 
 @dataclass(frozen=True)
 class Benefit:
-    """One money part paid to the person, outside their pay and not counted in take-home.
+    """One listed money part: paid to the person outside their pay and not counted in take-home,
+    or put aside by them as savings, which comes out of take-home.
     `title` is the part's name in English and `reference` what the form prints beside it, when it
     prints one. `amount` is 0 when the person gets nothing from this part, which is still listed."""
 
@@ -107,6 +108,7 @@ class Deductions:
 
     total_deductions: Decimal
     income_tax: Decimal
+    total_savings: Decimal
     trace: tuple[FormTrace, ...]
     unit: Unit
     average_income_tax_rate: Rate
@@ -141,26 +143,30 @@ class TakeHomeResult:
         trace: tuple[FormTrace, ...] | None,
     ) -> TakeHomeResult:
         """Take-home pay is the salary minus the total deductions and the total savings, in whole
-        cents."""
-        savings = tuple(
-            replace(part, amount=part.amount.quantize(CENTS)) for part in deductions.savings
-        )
-        total_savings = sum((part.amount for part in savings), Decimal(0))
-        return cls(
-            salary=salary.quantize(CENTS),
-            total_deductions=deductions.total_deductions.quantize(CENTS),
-            income_tax=deductions.income_tax.quantize(CENTS),
-            total_savings=total_savings.quantize(CENTS),
-            take_home=(salary - deductions.total_deductions - total_savings).quantize(CENTS),
-            provisional=provisional,
-            unit=deductions.unit,
-            average_income_tax_rate=deductions.average_income_tax_rate,
-            marginal_income_tax_rate=deductions.marginal_income_tax_rate,
-            savings=savings,
-            return_benefits=deductions.return_benefits,
-            other_benefits=deductions.other_benefits,
-            trace=trace,
-        )
+        cents. An answer too large to write to the cent is refused as not accepted."""
+        try:
+            savings = tuple(
+                replace(part, amount=part.amount.quantize(CENTS)) for part in deductions.savings
+            )
+            return cls(
+                salary=salary.quantize(CENTS),
+                total_deductions=deductions.total_deductions.quantize(CENTS),
+                income_tax=deductions.income_tax.quantize(CENTS),
+                total_savings=deductions.total_savings.quantize(CENTS),
+                take_home=(
+                    salary - deductions.total_deductions - deductions.total_savings
+                ).quantize(CENTS),
+                provisional=provisional,
+                unit=deductions.unit,
+                average_income_tax_rate=deductions.average_income_tax_rate,
+                marginal_income_tax_rate=deductions.marginal_income_tax_rate,
+                savings=savings,
+                return_benefits=deductions.return_benefits,
+                other_benefits=deductions.other_benefits,
+                trace=trace,
+            )
+        except InvalidOperation:
+            raise InvalidArgumentError("answers", "the answers are not accepted") from None
 
 
 @dataclass(frozen=True)

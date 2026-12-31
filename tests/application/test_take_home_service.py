@@ -65,6 +65,7 @@ class FakeDeductions:
         return Deductions(
             self.total,
             self.income_tax,
+            sum((part.amount for part in self.savings), Decimal(0)),
             TRACE if with_trace else (),
             unit=CAD,
             average_income_tax_rate=AVERAGE,
@@ -132,6 +133,14 @@ async def test_a_savings_amount_without_cents_is_written_to_the_cent() -> None:
     result = await compute(fake)
     assert [str(part.amount) for part in result.savings] == ["0.00"]
     assert str(result.total_savings) == "0.00"
+
+
+async def test_a_savings_amount_too_large_to_write_to_the_cent_is_not_accepted() -> None:
+    fake = FakeDeductions()
+    fake.savings = (Benefit("Example plan", None, Decimal("9" * 28), CAD),)
+    with pytest.raises(InvalidArgumentError) as error:
+        await compute(fake)
+    assert error.value.field == "answers"
 
 
 async def test_no_savings_is_a_zero_total_and_an_unchanged_take_home() -> None:

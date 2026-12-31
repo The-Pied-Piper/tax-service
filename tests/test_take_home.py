@@ -1286,6 +1286,13 @@ def test_savings_come_out_of_take_home_and_not_out_of_the_tax_figures(client: Te
     )
 
 
+def test_a_savings_answer_too_large_to_write_to_the_cent_is_refused_not_a_server_error(
+    client: TestClient,
+) -> None:
+    response = compute(client, **given(("ca/fhsa_contributions_in_2025", "9" * 28)))
+    assert response.status_code == 400
+
+
 def test_the_benefit_lists_never_change_take_home(client: TestClient) -> None:
     body = compute(client, salary="20000.00").json()
     assert Decimal(body["salary"]) - Decimal(body["total_deductions"]) == Decimal(body["take_home"])

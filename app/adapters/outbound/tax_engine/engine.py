@@ -163,6 +163,7 @@ class TaxEngineDeductions:
         return Deductions(
             total_deductions=result.total_deductions,
             income_tax=result.income_tax,
+            total_savings=result.total_savings,
             trace=tuple(_form(t) for t in result.trace or ()),
             unit=unit_of(result.unit),
             average_income_tax_rate=_rate(result.average_tax_rate, who, "average"),
