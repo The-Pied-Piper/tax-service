@@ -247,6 +247,25 @@ async def test_the_savings_are_mapped_in_order_with_their_unit() -> None:
     ]
 
 
+async def test_a_savings_amount_without_cents_is_written_to_the_cent() -> None:
+    saved = (EngineBenefit("Example", None, Decimal(0), CAD_UNIT),)
+    deductions = await TaxEngineDeductions(RecordingEngine(engine_result(savings=saved))).calculate(
+        "CA-ON", 2025, Decimal(70000), "en", False, {}
+    )
+    assert [str(b.amount) for b in deductions.savings] == ["0.00"]
+    assert str(deductions.total_savings) == "0.00"
+
+
+@pytest.mark.parametrize("amount", ["9" * 28, "9" * 27])
+async def test_a_savings_amount_too_large_to_write_to_the_cent_is_not_accepted(
+    amount: str,
+) -> None:
+    saved = (EngineBenefit("Example", None, Decimal(amount), CAD_UNIT),)
+    calculator = TaxEngineDeductions(RecordingEngine(engine_result(savings=saved)))
+    with pytest.raises(InvalidArgumentError):
+        await calculator.calculate("CA-ON", 2025, Decimal(70000), "en", False, {"x": 1})
+
+
 async def test_every_jurisdiction_lists_its_savings_at_zero_with_none_given() -> None:
     for jurisdiction in SUPPORTED_JURISDICTIONS:
         deductions = await calculate(TaxEngineDeductions(), code=jurisdiction.code)

@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from decimal import Decimal
+from dataclasses import replace
+from decimal import Decimal, InvalidOperation
 from typing import Protocol
 
 from tax_engine import build_take_home
@@ -37,7 +38,7 @@ from tax_engine.domain.jurisdiction_code import JurisdictionCode
 
 from app.application.ports.deductions import DeductionsUnavailableError
 from app.domain.errors import InvalidArgumentError
-from app.domain.take_home import Benefit, Deductions, FormTrace, Rate, TraceEntry, Unit
+from app.domain.take_home import CENTS, Benefit, Deductions, FormTrace, Rate, TraceEntry, Unit
 from app.domain.take_home_inputs import AnswerValue
 
 ENGLISH = "en"
@@ -81,6 +82,11 @@ def _benefit(benefit: EngineBenefit) -> Benefit:
         amount=benefit.amount,
         unit=unit_of(benefit.unit),
     )
+
+
+def _saving(benefit: EngineBenefit) -> Benefit:
+    """One savings part, written to the cent like the money figures of the answer."""
+    return replace(_benefit(benefit), amount=benefit.amount.quantize(CENTS))
 
 
 def _entry(entry: EngineTraceEntry) -> TraceEntry:
@@ -131,6 +137,7 @@ class TaxEngineDeductions:
             EngineValidationError,
             InputBelowBoundError,
             CapabilityContractError,
+            InvalidOperation,
         ) as exc:
             # Until the engine lists limits (tax-engine #2234) it is the authority on what an answer
             # may be: its refusal of the answers is the caller's. It words these with the value it
@@ -163,12 +170,12 @@ class TaxEngineDeductions:
         return Deductions(
             total_deductions=result.total_deductions,
             income_tax=result.income_tax,
-            total_savings=result.total_savings,
+            total_savings=result.total_savings.quantize(CENTS),
             trace=tuple(_form(t) for t in result.trace or ()),
             unit=unit_of(result.unit),
             average_income_tax_rate=_rate(result.average_tax_rate, who, "average"),
             marginal_income_tax_rate=_rate(result.marginal_tax_rate, who, "marginal"),
-            savings=tuple(_benefit(b) for b in result.savings),
+            savings=tuple(_saving(b) for b in result.savings),
             return_benefits=tuple(_benefit(b) for b in result.return_benefits),
             other_benefits=tuple(_benefit(b) for b in result.other_benefits),
         )
