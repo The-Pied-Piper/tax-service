@@ -36,7 +36,7 @@ click==8.5.1
     #   black
     #   import-linter
     #   uvicorn
-connexion[swagger-ui,uvicorn]==3.3.0
+connexion[swagger-ui,uvicorn]==3.4.0
     # via -r requirements.in
 datamodel-code-generator==0.109.0
     # via -r tools/service_gen/requirements.in
@@ -177,6 +177,7 @@ pyyaml==6.0.4
     #   uvicorn
 referencing==0.37.0
     # via
+    #   connexion
     #   jsonschema
     #   jsonschema-path
     #   jsonschema-specifications
@@ -212,7 +213,6 @@ types-pyyaml==6.0.12.20261122
 typing-extensions==4.16.0
     # via
     #   alembic
-    #   connexion
     #   datamodel-code-generator
     #   mypy
     #   pydantic
