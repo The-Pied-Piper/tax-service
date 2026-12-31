@@ -162,7 +162,7 @@ class ComputeTakeHomeCalculationRequest(BaseModel):
 
 class Benefit(BaseModel):
     """
-    One money part paid to the person, outside their pay.
+    One listed money part, either paid to the person outside their pay or put aside by them as savings.
     """
 
     model_config = ConfigDict(
@@ -285,7 +285,7 @@ class ComputeTakeHomeCalculationResponse(BaseModel):
     total_deductions: Annotated[
         str,
         Field(
-            description="Contributions and income tax together. Income tax is the total payable, before the total credits are subtracted.",
+            description="Contributions and income tax together. Income tax is the total payable, before the total credits are subtracted. Savings are not in it.",
             examples=["16531.32"],
         ),
     ]
@@ -296,12 +296,27 @@ class ComputeTakeHomeCalculationResponse(BaseModel):
             examples=["11497.09"],
         ),
     ]
+    total_savings: Annotated[
+        str,
+        Field(
+            description='The savings added together, "0.00" when there are none.', examples=["0.00"]
+        ),
+    ]
     take_home: Annotated[
-        str, Field(description="Salary minus total deductions.", examples=["53468.68"])
+        str,
+        Field(
+            description="Salary minus total deductions minus total savings.", examples=["53468.68"]
+        ),
     ]
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    savings: Annotated[
+        list[Benefit],
+        Field(
+            description='Money the person puts aside, such as contributions to a registered savings plan. It comes out of take_home but is not in total_deductions; the tax it saves stays in income_tax. Every part the jurisdiction has is listed, at "0.00" when the person puts nothing aside, so the list has the same entries for every salary.'
+        ),
+    ]
     return_benefits: Annotated[
         list[Benefit],
         Field(

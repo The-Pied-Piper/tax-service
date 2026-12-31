@@ -74,7 +74,7 @@ paths:
       description: >
         Computes take-home pay for a single filer from a gross yearly salary.
         Nothing is stored. Take-home is the salary minus total deductions
-        (contributions and tax).
+        (contributions and tax) and minus the money put aside as savings.
       operationId: computeTakeHomeCalculation
       requestBody:
         required: true
@@ -164,20 +164,24 @@ components:
           example: "1955"
     ComputeTakeHomeCalculationResponse:
       type: object
-      required: [salary, total_deductions, income_tax, take_home, unit, average_income_tax_rate, marginal_income_tax_rate, return_benefits, other_benefits, provisional]
+      required: [salary, total_deductions, income_tax, total_savings, take_home, unit, average_income_tax_rate, marginal_income_tax_rate, savings, return_benefits, other_benefits, provisional]
       properties:
         salary: {type: string, example: "70000.00"}
         total_deductions:
           type: string
-          description: Contributions and income tax together. Income tax is the total payable, before the total credits are subtracted.
+          description: Contributions and income tax together. Income tax is the total payable, before the total credits are subtracted. Savings are not in it.
           example: "16531.32"
         income_tax:
           type: string
           description: The income tax part of total_deductions on its own, federal and provincial together, as the total payable before the total credits are subtracted. Contributions are not in it.
           example: "11497.09"
+        total_savings:
+          type: string
+          description: The savings added together, "0.00" when there are none.
+          example: "0.00"
         take_home:
           type: string
-          description: Salary minus total deductions.
+          description: Salary minus total deductions minus total savings.
           example: "53468.68"
         unit:
           $ref: "#/components/schemas/Unit"
@@ -185,6 +189,15 @@ components:
           $ref: "#/components/schemas/Rate"
         marginal_income_tax_rate:
           $ref: "#/components/schemas/Rate"
+        savings:
+          type: array
+          description: >-
+            Money the person puts aside, such as contributions to a registered savings plan. It
+            comes out of take_home but is not in total_deductions; the tax it saves stays in
+            income_tax. Every part the jurisdiction has is listed, at "0.00" when the person puts
+            nothing aside, so the list has the same entries for every salary.
+          items:
+            $ref: "#/components/schemas/Benefit"
         return_benefits:
           type: array
           description: >-
@@ -213,7 +226,7 @@ components:
             $ref: "#/components/schemas/FormTrace"
     Benefit:
       type: object
-      description: One money part paid to the person, outside their pay.
+      description: One listed money part, either paid to the person outside their pay or put aside by them as savings.
       required: [title, amount, unit]
       properties:
         title:

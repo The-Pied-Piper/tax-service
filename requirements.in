@@ -4,4 +4,4 @@ connexion[swagger-ui,uvicorn]>=3.1
 pydantic>=2.14.4
 pydantic-settings>=2.16.4
 sqlalchemy[asyncio]>=2.1.10
-tax-engine==0.12.1
+tax-engine==0.13.0

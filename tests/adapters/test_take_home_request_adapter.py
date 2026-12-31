@@ -35,11 +35,13 @@ class Recorder:
             salary=salary,
             total_deductions=Decimal(0),
             income_tax=Decimal(0),
+            total_savings=Decimal(0),
             take_home=salary,
             provisional=False,
             unit=CAD,
             average_income_tax_rate=AVERAGE,
             marginal_income_tax_rate=MARGINAL,
+            savings=(),
             return_benefits=(),
             other_benefits=(),
             trace=None,
@@ -85,11 +87,13 @@ class Tracing:
             salary=salary,
             total_deductions=Decimal(0),
             income_tax=Decimal(0),
+            total_savings=Decimal("500.00"),
             take_home=salary,
             provisional=False,
             unit=CAD,
             average_income_tax_rate=AVERAGE,
             marginal_income_tax_rate=MARGINAL,
+            savings=(Benefit("Example savings", "20800", Decimal("500.00"), CAD),),
             return_benefits=(Benefit("Example benefit", "45300", Decimal("12.50"), CAD),),
             other_benefits=(Benefit("Example other benefit", None, Decimal("0.00"), CAD),),
             trace=trace,
@@ -195,3 +199,16 @@ async def test_the_benefits_go_out_with_their_unit_and_a_missing_reference_as_nu
     assert returned.unit.name == "ca/cad"
     (other,) = response.other_benefits
     assert (other.reference, other.amount) == (None, "0.00")
+
+
+async def test_the_savings_and_their_total_go_out_with_their_unit() -> None:
+    request = ComputeTakeHomeCalculationRequest(
+        jurisdiction_code="CA-ON", year=2025, salary="70000.00"
+    )
+    response = await TakeHomeCalculationsRequestAdapter(Tracing()).compute_take_home_calculation(
+        request
+    )
+    assert response.total_savings == "500.00"
+    (saved,) = response.savings
+    assert (saved.title, saved.reference, saved.amount) == ("Example savings", "20800", "500.00")
+    assert saved.unit.name == "ca/cad"
