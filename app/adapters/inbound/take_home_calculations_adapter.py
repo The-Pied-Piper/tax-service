@@ -47,11 +47,13 @@ class TakeHomeCalculationsRequestAdapter:
             salary=str(result.salary),
             total_deductions=str(result.total_deductions),
             income_tax=str(result.income_tax),
+            total_savings=str(result.total_savings),
             take_home=str(result.take_home),
             provisional=result.provisional,
             unit=_unit(result.unit),
             average_income_tax_rate=_rate(result.average_income_tax_rate),
             marginal_income_tax_rate=_rate(result.marginal_income_tax_rate),
+            savings=[_benefit(b) for b in result.savings],
             return_benefits=[_benefit(b) for b in result.return_benefits],
             other_benefits=[_benefit(b) for b in result.other_benefits],
         )

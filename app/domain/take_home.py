@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app.domain.errors import InvalidArgumentError
@@ -96,8 +96,10 @@ class Deductions:
 
     `total_deductions` is the plain sum of the figures it takes off (contributions and income tax)
     and `income_tax` is the tax part of it: the total payable, before the total credits are
-    subtracted. The calculator decides what the total is made of, not this service. `unit` is the
-    one unit the money figures are in. The two rates have their own units; they include the
+    subtracted. The calculator decides what the total is made of, not this service. `savings` is the
+    money the person puts aside, which comes out of take-home but is not a deduction; the
+    calculator lists every part, at 0 when it is nothing. `unit` is the one unit the money figures
+    are in. The two rates have their own units; they include the
     contributions and leave out credits paid at filing. `return_benefits` are the refundable parts
     of the return and `other_benefits` the money paid outside it; the calculator decides what is in
     each and lists every part, at 0 when it is nothing.
@@ -109,6 +111,7 @@ class Deductions:
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    savings: tuple[Benefit, ...]
     return_benefits: tuple[Benefit, ...]
     other_benefits: tuple[Benefit, ...]
 
@@ -118,11 +121,13 @@ class TakeHomeResult:
     salary: Decimal
     total_deductions: Decimal
     income_tax: Decimal
+    total_savings: Decimal
     take_home: Decimal
     provisional: bool
     unit: Unit
     average_income_tax_rate: Rate
     marginal_income_tax_rate: Rate
+    savings: tuple[Benefit, ...]
     return_benefits: tuple[Benefit, ...]
     other_benefits: tuple[Benefit, ...]
     trace: tuple[FormTrace, ...] | None
@@ -135,16 +140,23 @@ class TakeHomeResult:
         provisional: bool,
         trace: tuple[FormTrace, ...] | None,
     ) -> TakeHomeResult:
-        """Take-home pay is the salary minus the total deductions, in whole cents."""
+        """Take-home pay is the salary minus the total deductions and the total savings, in whole
+        cents."""
+        savings = tuple(
+            replace(part, amount=part.amount.quantize(CENTS)) for part in deductions.savings
+        )
+        total_savings = sum((part.amount for part in savings), Decimal(0))
         return cls(
             salary=salary.quantize(CENTS),
             total_deductions=deductions.total_deductions.quantize(CENTS),
             income_tax=deductions.income_tax.quantize(CENTS),
-            take_home=(salary - deductions.total_deductions).quantize(CENTS),
+            total_savings=total_savings.quantize(CENTS),
+            take_home=(salary - deductions.total_deductions - total_savings).quantize(CENTS),
             provisional=provisional,
             unit=deductions.unit,
             average_income_tax_rate=deductions.average_income_tax_rate,
             marginal_income_tax_rate=deductions.marginal_income_tax_rate,
+            savings=savings,
             return_benefits=deductions.return_benefits,
             other_benefits=deductions.other_benefits,
             trace=trace,

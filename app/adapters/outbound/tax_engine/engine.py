@@ -4,10 +4,11 @@ The engine decides what a take-home answer is made of: its manifests say where t
 contribution and the two rates are read, and it sums them. This adapter only asks once (rates and
 trace included when wanted) and maps the answer into the domain: the total deductions, the income
 tax, the unit the money is in, the trace with the unit of each line, the two rates, each with
-its own unit, and the two benefit lists as the engine declares them. A jurisdiction whose engine
-declares no rates makes the deductions unavailable here, since the API cannot answer without them
-yet. The engine is synchronous, so it runs on a worker thread here; the application only sees an
-async port. Everything the engine raises is translated into the port's own errors.
+its own unit, and the savings and the two benefit lists as the engine declares them. A
+jurisdiction whose engine declares no rates makes the deductions unavailable here, since the API
+cannot answer without them yet. The engine is synchronous, so it runs on a worker thread here; the
+application only sees an async port. Everything the engine raises is translated into the port's
+own errors.
 """
 
 from __future__ import annotations
@@ -166,6 +167,7 @@ class TaxEngineDeductions:
             unit=unit_of(result.unit),
             average_income_tax_rate=_rate(result.average_tax_rate, who, "average"),
             marginal_income_tax_rate=_rate(result.marginal_tax_rate, who, "marginal"),
+            savings=tuple(_benefit(b) for b in result.savings),
             return_benefits=tuple(_benefit(b) for b in result.return_benefits),
             other_benefits=tuple(_benefit(b) for b in result.other_benefits),
         )

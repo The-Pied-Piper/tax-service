@@ -49,6 +49,7 @@ class FakeDeductions:
         self.calls: list[tuple[str, int, Decimal, str, bool]] = []
         self.answers: list[Mapping[str, AnswerValue]] = []
         self.return_benefits: tuple[Benefit, ...] = ()
+        self.savings: tuple[Benefit, ...] = ()
 
     async def calculate(
         self,
@@ -68,6 +69,7 @@ class FakeDeductions:
             unit=CAD,
             average_income_tax_rate=AVERAGE,
             marginal_income_tax_rate=MARGINAL,
+            savings=self.savings,
             return_benefits=self.return_benefits,
             other_benefits=(),
         )
@@ -106,6 +108,36 @@ async def test_take_home_is_salary_minus_the_total_deductions() -> None:
         Decimal("16531.32"),
         Decimal("53468.68"),
     )
+
+
+async def test_savings_come_out_of_take_home_but_not_out_of_total_deductions() -> None:
+    fake = FakeDeductions()
+    fake.savings = (
+        Benefit("Example plan", "20800", Decimal("1000.00"), CAD),
+        Benefit("Example account", None, Decimal("250.50"), CAD),
+    )
+    result = await compute(fake)
+    assert result.savings == fake.savings
+    assert result.total_savings == Decimal("1250.50")
+    assert result.take_home == Decimal("52218.18")
+    assert (result.total_deductions, result.income_tax) == (
+        Decimal("16531.32"),
+        Decimal("11497.09"),
+    )
+
+
+async def test_a_savings_amount_without_cents_is_written_to_the_cent() -> None:
+    fake = FakeDeductions()
+    fake.savings = (Benefit("Example plan", None, Decimal(0), CAD),)
+    result = await compute(fake)
+    assert [str(part.amount) for part in result.savings] == ["0.00"]
+    assert str(result.total_savings) == "0.00"
+
+
+async def test_no_savings_is_a_zero_total_and_an_unchanged_take_home() -> None:
+    result = await compute(FakeDeductions())
+    assert (result.savings, result.total_savings) == ((), Decimal("0.00"))
+    assert result.take_home == Decimal("53468.68")
 
 
 async def test_income_tax_is_the_tax_part_of_the_total_on_its_own() -> None:

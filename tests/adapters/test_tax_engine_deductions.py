@@ -174,12 +174,15 @@ def engine_result(
     trace: tuple[EngineFormTrace, ...] | None = None,
     return_benefits: tuple[EngineBenefit, ...] = (),
     other_benefits: tuple[EngineBenefit, ...] = (),
+    savings: tuple[EngineBenefit, ...] = (),
 ) -> EngineResult:
     return EngineResult(
         salary=Decimal("70000.00"),
         figures=(),
         total_deductions=Decimal("16531.32"),
         income_tax=Decimal("11497.09"),
+        savings=savings,
+        total_savings=sum((part.amount for part in savings), Decimal(0)),
         take_home=Decimal("53468.68"),
         unit=CAD_UNIT,
         average_tax_rate=average,
@@ -227,6 +230,20 @@ async def test_the_benefit_lists_are_mapped_in_order_with_their_unit() -> None:
     ]
     assert [(b.title, b.reference, b.amount) for b in deductions.other_benefits] == [
         ("Other", None, Decimal("363.00"))
+    ]
+
+
+async def test_the_savings_are_mapped_in_order_with_their_unit() -> None:
+    saved = (
+        EngineBenefit("First", "20800", Decimal("0.00"), CAD_UNIT),
+        EngineBenefit("Second", None, Decimal("500.00"), CAD_UNIT),
+    )
+    deductions = await TaxEngineDeductions(RecordingEngine(engine_result(savings=saved))).calculate(
+        "CA-ON", 2025, Decimal(70000), "en", False, {}
+    )
+    assert [(b.title, b.reference, b.amount, b.unit) for b in deductions.savings] == [
+        ("First", "20800", Decimal("0.00"), CAD),
+        ("Second", None, Decimal("500.00"), CAD),
     ]
 
 

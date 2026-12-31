@@ -52,6 +52,10 @@ def compute(client: TestClient, **overrides: Any) -> Any:
     return client.post(COMPUTE, json=body)
 
 
+FHSA_ANSWER = ("ca/fhsa_contributions_in_2025", "2000.00")
+FHSA_TITLE = "Total contributions made to your FHSAs in the tax year (box 18 of your T4FHSA slips)"
+
+
 def test_70000_in_ontario_2025(client: TestClient) -> None:
     response = compute(client)
     assert response.status_code == 200
@@ -59,11 +63,26 @@ def test_70000_in_ontario_2025(client: TestClient) -> None:
         "salary": "70000.00",
         "total_deductions": "16531.32",
         "income_tax": "11497.09",
+        "total_savings": "0.00",
         "take_home": "53468.68",
         "provisional": False,
         "unit": CAD,
         "average_income_tax_rate": {"amount": "0.2362", "unit": PERCENT},
         "marginal_income_tax_rate": {"amount": "0.3434", "unit": PERCENT},
+        "savings": [
+            {
+                "title": "Line 2 plus line 3",
+                "reference": "4",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+            {
+                "title": FHSA_TITLE,
+                "reference": "1",
+                "amount": "0.00",
+                "unit": CAD,
+            },
+        ],
         "return_benefits": [
             {
                 "title": "Canada workers benefit (CWB)",
@@ -1243,6 +1262,27 @@ def test_ontario_20000_lists_its_workers_benefit_and_nothing_else_paid(client: T
             ("Provincial or territorial credits", "47900", "0.00"),
         ],
         [],
+    )
+
+
+def test_savings_come_out_of_take_home_and_not_out_of_the_tax_figures(client: TestClient) -> None:
+    without = compute(client).json()
+    body = compute(
+        client,
+        **given(("ca/rrsp_contributions_march_to_december", "5000.00"), FHSA_ANSWER),
+    ).json()
+    assert [(b["reference"], b["amount"]) for b in body["savings"]] == [
+        ("4", "5000.00"),
+        ("1", "2000.00"),
+    ]
+    assert body["total_savings"] == "7000.00"
+    # The deduction lowers the tax; the savings are not added to what is taken off.
+    assert Decimal(body["income_tax"]) < Decimal(without["income_tax"])
+    assert Decimal(body["total_deductions"]) - Decimal(body["income_tax"]) == (
+        Decimal(without["total_deductions"]) - Decimal(without["income_tax"])
+    )
+    assert Decimal(body["salary"]) - Decimal(body["total_deductions"]) - Decimal("7000.00") == (
+        Decimal(body["take_home"])
     )
 
 
