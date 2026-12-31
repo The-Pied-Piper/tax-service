@@ -15,9 +15,11 @@ from decimal import Decimal
 from app.domain.errors import InvalidArgumentError
 from app.domain.take_home import Unit
 
-# What a count, an amount (in cents) and a rate are written as: plain digits, no sign.
+# What a count, an amount (in cents) and a rate are written as: plain digits, no sign. An amount has
+# at most 15 whole digits, as many as the salary the service accepts, so that no sum of answers
+# outgrows the precision the figures are written in.
 _COUNT = re.compile(r"[0-9]+")
-_AMOUNT = re.compile(r"[0-9]+(\.[0-9]{1,2})?")
+_AMOUNT = re.compile(r"[0-9]{1,15}(\.[0-9]{1,2})?")
 _RATE = re.compile(r"[0-9]+(\.[0-9]+)?")
 
 AnswerValue = int | Decimal

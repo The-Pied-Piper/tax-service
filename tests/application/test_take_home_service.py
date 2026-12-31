@@ -127,6 +127,14 @@ async def test_savings_come_out_of_take_home_but_not_out_of_total_deductions() -
     )
 
 
+async def test_a_savings_amount_without_cents_is_written_to_the_cent() -> None:
+    fake = FakeDeductions()
+    fake.savings = (Benefit("Example plan", None, Decimal(0), CAD),)
+    result = await compute(fake)
+    assert [str(part.amount) for part in result.savings] == ["0.00"]
+    assert str(result.total_savings) == "0.00"
+
+
 async def test_no_savings_is_a_zero_total_and_an_unchanged_take_home() -> None:
     result = await compute(FakeDeductions())
     assert (result.savings, result.total_savings) == ((), Decimal("0.00"))

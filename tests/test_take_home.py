@@ -1286,10 +1286,10 @@ def test_savings_come_out_of_take_home_and_not_out_of_the_tax_figures(client: Te
     )
 
 
-def test_a_savings_answer_too_large_to_write_to_the_cent_is_refused_not_a_server_error(
+def test_an_amount_answer_above_fifteen_whole_digits_is_refused(
     client: TestClient,
 ) -> None:
-    response = compute(client, **given(("ca/fhsa_contributions_in_2025", "9" * 28)))
+    response = compute(client, **given(("ca/fhsa_contributions_in_2025", "9" * 16)))
     assert response.status_code == 400
 
 
@@ -1319,3 +1319,8 @@ def test_every_jurisdiction_lists_every_part_at_any_salary(client: TestClient, c
     high = benefits(client, jurisdiction_code=code, salary="500000.00")
     assert low[0] and [part[:2] for part in low[0]] == [part[:2] for part in high[0]]
     assert [part[:2] for part in low[1]] == [part[:2] for part in high[1]]
+
+
+def test_an_amount_answer_of_fifteen_whole_digits_is_taken(client: TestClient) -> None:
+    answers = given(("ca/fhsa_contributions_in_2025", "9" * 15 + ".99"))
+    assert compute(client, **answers).status_code == 200

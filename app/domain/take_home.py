@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app.domain.errors import InvalidArgumentError
@@ -156,7 +156,9 @@ class TakeHomeResult:
             unit=deductions.unit,
             average_income_tax_rate=deductions.average_income_tax_rate,
             marginal_income_tax_rate=deductions.marginal_income_tax_rate,
-            savings=deductions.savings,
+            savings=tuple(
+                replace(part, amount=part.amount.quantize(CENTS)) for part in deductions.savings
+            ),
             return_benefits=deductions.return_benefits,
             other_benefits=deductions.other_benefits,
             trace=trace,
